@@ -1,13 +1,8 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import {
-  DEFAULT_BASE_CURRENCY,
-  TYPE_LABELS,
-  isManualPaymentType,
-  type Subscription,
-} from '../domain/types.ts'
-import { conversionLabel, convertToBase, formatMoney } from '../domain/money.ts'
+import { TYPE_LABELS, isManualPaymentType, type Subscription } from '../domain/types.ts'
+import { formatMoney } from '../domain/money.ts'
 import { cycleLabel, daysUntil, relativePaymentLabel, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, smallButtonClass, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
@@ -29,8 +24,6 @@ type UpcomingPaymentsProps = {
 
 const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
-  const rates = useAppStore((state) => state.rates)
-  const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const markPaid = useAppStore((state) => state.markPaid)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -89,8 +82,6 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
             <tbody>
               {upcoming.map((item) => {
                 const days = daysUntil(item.next_payment, today)
-                const converted =
-                  item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
                 return (
                   <tr key={item.id} className={`${tableRowClass} ${rowTint(days, item.lead_days)}`}>
                     <td className={tdClass}>
@@ -112,16 +103,9 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                         </span>
                       ) : null}
                     </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      <div className="font-medium">
-                        {item.estimated ? 'ok. ' : ''}
-                        {formatMoney(item.amount, item.currency)}
-                      </div>
-                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
-                        {conversionLabel(item.currency, baseCurrency, converted) || (
-                          <span aria-hidden="true">&nbsp;</span>
-                        )}
-                      </div>
+                    <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {item.estimated ? 'ok. ' : ''}
+                      {formatMoney(item.amount, item.currency)}
                     </td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{cycleLabel(item.cycle_days, item.anchor)}</td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{TYPE_LABELS[item.type]}</td>
@@ -137,7 +121,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                         </button>
                       ) : (
                         <span
-                          className="inline-flex min-h-11 items-center justify-end text-[11px] text-ink-2 sm:min-h-7"
+                          className="text-[11px] text-ink-2"
                           title="Płatność automatyczna: zapisuje się sama w terminie"
                         >
                           automatyczna

@@ -78,18 +78,18 @@ const normalizeBaseCurrency = async (client: PocketBase, user: AuthUser): Promis
   return client.authStore.record as AuthUser
 }
 
+const isAutomaticDue = (item: Subscription, today: string): boolean =>
+  item.status === 'active' &&
+  !isManualPaymentType(item.type) &&
+  item.next_payment !== '' &&
+  item.next_payment <= today
+
 const processAutoPayments = async (
   client: PocketBase,
   subscriptions: Subscription[],
   today: string,
 ): Promise<boolean> => {
-  const due = subscriptions.filter(
-    (item) =>
-      item.status === 'active' &&
-      !isManualPaymentType(item.type) &&
-      item.next_payment !== '' &&
-      item.next_payment <= today,
-  )
+  const due = subscriptions.filter((item) => isAutomaticDue(item, today))
   if (due.length === 0) return false
   const batch = client.createBatch()
   for (const item of due) {
@@ -112,7 +112,13 @@ const processAutoPayments = async (
     }
     batch.collection('subscriptions').update(item.id, { next_payment: isoDateToPb(nextPayment) })
   }
-  await batch.send()
+  try {
+    await batch.send()
+  } catch (error) {
+    if (errorStatus(error) !== 400) throw error
+    const fresh = await client.collection('subscriptions').getFullList<SubscriptionRecord>({ sort: 'name' })
+    if (fresh.map(toSubscription).some((item) => isAutomaticDue(item, today))) throw error
+  }
   return true
 }
 

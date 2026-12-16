@@ -82,12 +82,6 @@ export const formatMoney = (value: number, currency: Currency): string => {
   }
 }
 
-export const conversionLabel = (currency: Currency, baseCurrency: Currency, converted: number | null): string => {
-  if (currency === baseCurrency) return ''
-  if (converted === null) return 'brak kursu'
-  return `≈ ${formatMoney(converted, baseCurrency)}`
-}
-
 export const usedCurrenciesWithoutRate = (
   subscriptions: Subscription[],
   baseCurrency: Currency,

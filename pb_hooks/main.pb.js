@@ -50,3 +50,150 @@ onRecordDeleteRequest((e) => {
   }
   e.next();
 }, "currency_rates");
+
+cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
+  const formatIso = (date) => date.toISOString().slice(0, 10);
+  const parseIso = (value) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) throw new Error(`Niepoprawna data: ${value}`);
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      throw new Error(`Niepoprawna data: ${value}`);
+    }
+    return date;
+  };
+  const daysInMonth = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const addDays = (date, days) => new Date(date.getTime() + days * 86400000);
+  const addYearsClamped = (date, years) => {
+    const year = date.getUTCFullYear() + years;
+    const month = date.getUTCMonth() + 1;
+    return new Date(Date.UTC(year, month - 1, Math.min(date.getUTCDate(), daysInMonth(year, month))));
+  };
+  const parseAnchor = (anchor) => {
+    const value = anchor.trim().toLowerCase();
+    if (value === "") return { kind: "cycle" };
+    let match = /^\+\s*(\d+)\s*dni$/.exec(value);
+    if (match) {
+      const days = Number(match[1]);
+      if (!Number.isInteger(days) || days <= 0) throw new Error(`Niepoprawna kotwica daty: ${anchor}`);
+      return { kind: "plusDays", days };
+    }
+    match = /^(?:dzień|dzien)\s+(\d+)$/.exec(value);
+    if (match) {
+      const day = Number(match[1]);
+      if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(`Niepoprawna kotwica daty: ${anchor}`);
+      return { kind: "dayOfMonth", day };
+    }
+    if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: "quarterEnd" };
+    throw new Error(`Nieznana kotwica daty: ${anchor}`);
+  };
+  const nextDayOfMonth = (date, day) => {
+    let year = date.getUTCFullYear();
+    let month = date.getUTCMonth() + 1;
+    const candidate = new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))));
+    if (candidate.getTime() <= date.getTime()) {
+      month += 1;
+      if (month > 12) {
+        year += 1;
+        month = 1;
+      }
+      return new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))));
+    }
+    return candidate;
+  };
+  const nextQuarterEnd = (date) => {
+    const quarter = Math.floor(date.getUTCMonth() / 3) + 1;
+    const month = quarter * 3;
+    const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0));
+    if (candidate.getTime() > date.getTime()) return candidate;
+    if (quarter === 4) return new Date(Date.UTC(date.getUTCFullYear() + 1, 3, 0));
+    return new Date(Date.UTC(date.getUTCFullYear(), (quarter + 1) * 3, 0));
+  };
+  const advanceDate = (isoDate, cycleDays, anchor) => {
+    if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
+      throw new Error(`Niepoprawny cykl płatności: ${cycleDays}`);
+    }
+    const date = parseIso(isoDate);
+    const spec = parseAnchor(anchor);
+    if (spec.kind === "plusDays") return formatIso(addDays(date, spec.days));
+    if (spec.kind === "dayOfMonth") return formatIso(nextDayOfMonth(date, spec.day));
+    if (spec.kind === "quarterEnd") return formatIso(nextQuarterEnd(date));
+    if (cycleDays === 365) return formatIso(addYearsClamped(date, 1));
+    return formatIso(addDays(date, cycleDays));
+  };
+  const duePaymentOccurrences = (isoDate, cycleDays, anchor, todayIso) => {
+    parseIso(todayIso);
+    parseIso(isoDate);
+    let cursor = isoDate;
+    const occurrences = [];
+    while (cursor <= todayIso) {
+      occurrences.push(cursor);
+      cursor = advanceDate(cursor, cycleDays, anchor);
+      if (occurrences.length > 1000) throw new Error("Nie można wyznaczyć kolejnych terminów płatności");
+    }
+    return { occurrences, nextPayment: cursor };
+  };
+  const warsawToday = () => {
+    const now = new Date();
+    const year = now.getUTCFullYear();
+    const lastSundayAtOneUtc = (monthIndex) => {
+      const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
+      const day = lastDay.getUTCDate() - lastDay.getUTCDay();
+      return new Date(Date.UTC(year, monthIndex, day, 1, 0, 0));
+    };
+    const dstStart = lastSundayAtOneUtc(2);
+    const dstEnd = lastSundayAtOneUtc(9);
+    const offsetHours = now >= dstStart && now < dstEnd ? 2 : 1;
+    return new Date(now.getTime() + offsetHours * 3600000).toISOString().slice(0, 10);
+  };
+
+  const today = warsawToday();
+  const records = $app.findRecordsByFilter(
+    "subscriptions",
+    "status = 'active' && type = 'subscription'",
+    "next_payment",
+    1000,
+    0,
+  );
+  for (const item of records) {
+    const nextDue = item.getString("next_payment").slice(0, 10);
+    if (!nextDue || nextDue > today) continue;
+    try {
+      $app.runInTransaction((txApp) => {
+        const current = txApp.findRecordById("subscriptions", item.id);
+        if (current.getString("status") !== "active" || current.getString("type") !== "subscription") return;
+        const scheduled = current.getString("next_payment").slice(0, 10);
+        if (!scheduled || scheduled > today) return;
+        const { occurrences, nextPayment } = duePaymentOccurrences(
+          scheduled,
+          current.getInt("cycle_days"),
+          current.getString("anchor"),
+          today,
+        );
+        const paymentCollection = txApp.findCollectionByNameOrId("payments");
+        for (const scheduledFor of occurrences) {
+          const payment = new Record(paymentCollection);
+          payment.set("user", current.getString("user"));
+          payment.set("subscription", current.id);
+          payment.set("name", current.getString("name"));
+          payment.set("amount", current.getFloat("amount"));
+          payment.set("currency", current.getString("currency"));
+          payment.set("paid_on", `${scheduledFor} 00:00:00.000Z`);
+          payment.set("scheduled_for", `${scheduledFor} 00:00:00.000Z`);
+          txApp.save(payment);
+        }
+        current.set("next_payment", `${nextPayment} 00:00:00.000Z`);
+        txApp.save(current);
+      });
+    } catch (error) {
+      console.log(`auto_pay_subscriptions skipped ${item.id}: ${error}`);
+    }
+  }
+});

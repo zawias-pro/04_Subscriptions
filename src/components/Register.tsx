@@ -1,15 +1,8 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import {
-  DEFAULT_BASE_CURRENCY,
-  STATUSES,
-  STATUS_LABELS,
-  TYPE_LABELS,
-  type Status,
-  type Subscription,
-} from '../domain/types.ts'
-import { formatMoney, monthlyCostInBase } from '../domain/money.ts'
+import { STATUSES, STATUS_LABELS, TYPE_LABELS, type Status, type Subscription } from '../domain/types.ts'
+import { formatMoney } from '../domain/money.ts'
 import { cycleLabel } from '../domain/schedule.ts'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
 import {
@@ -28,20 +21,12 @@ import {
 
 type StatusFilter = 'all' | Status
 
-const monthlyLabel = (item: Subscription, convertedMonthly: number | null, baseCurrency: Subscription['currency']): string => {
-  if (convertedMonthly !== null) return `${formatMoney(convertedMonthly, baseCurrency)} / mies.`
-  if (item.currency === baseCurrency) return ''
-  return 'brak kursu'
-}
-
 type RegisterProps = {
   onSelect: (id: string) => void
 }
 
 const Register = ({ onSelect }: RegisterProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
-  const rates = useAppStore((state) => state.rates)
-  const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const deleteSubscription = useAppStore((state) => state.deleteSubscription)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const [formOpen, setFormOpen] = useState(false)
@@ -129,7 +114,6 @@ const Register = ({ onSelect }: RegisterProps) => {
             </thead>
             <tbody>
               {filtered.map((item) => {
-                const convertedMonthly = monthlyCostInBase(item, baseCurrency, rates)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} max-w-[150px] whitespace-normal break-words sm:max-w-[300px]`}>
@@ -147,14 +131,9 @@ const Register = ({ onSelect }: RegisterProps) => {
                         </div>
                       ) : null}
                     </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      <div className="font-medium">
-                        {item.estimated ? 'ok. ' : ''}
-                        {formatMoney(item.amount, item.currency)}
-                      </div>
-                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
-                        {monthlyLabel(item, convertedMonthly, baseCurrency) || <span aria-hidden="true">&nbsp;</span>}
-                      </div>
+                    <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {item.estimated ? 'ok. ' : ''}
+                      {formatMoney(item.amount, item.currency)}
                     </td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>
                       {cycleLabel(item.cycle_days, item.anchor)}

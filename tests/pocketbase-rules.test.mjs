@@ -11,6 +11,15 @@ const binary = process.env.POCKETBASE_BIN
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const waitFor = async (check, timeoutMs = 5000) => {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    const value = await check()
+    if (value) return value
+    await wait(100)
+  }
+  throw new Error('Timed out waiting for PocketBase state')
+}
 
 test('PocketBase rules, schema validation and hooks enforce ownership and rate usage', { skip: !binary }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'subscriptions-pb-'))
@@ -252,6 +261,67 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     await payBatch.send()
     const autoAfter = await api(`/api/collections/subscriptions/records/${autoSub.body.id}`, {}, tokenA)
     assert.equal(autoAfter.body.next_payment, '2027-01-15 00:00:00.000Z')
+
+    const warsawToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' })
+    const shiftDays = (iso, days) => {
+      const date = new Date(`${iso}T00:00:00.000Z`)
+      date.setUTCDate(date.getUTCDate() + days)
+      return date.toISOString().slice(0, 10)
+    }
+    const dueSub = await api(
+      '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Cron due',
+          type: 'subscription',
+          next_payment: `${warsawToday} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(dueSub.status, 200)
+    const overdueSub = await api(
+      '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Cron overdue',
+          type: 'subscription',
+          next_payment: `${shiftDays(warsawToday, -75)} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(overdueSub.status, 200)
+
+    const cronRun = await api('/api/crons/auto_pay_subscriptions', { method: 'POST' }, admin)
+    assert.equal(cronRun.status, 204, JSON.stringify(cronRun.body))
+    const dueAfter = await waitFor(async () => {
+      const result = await api(`/api/collections/subscriptions/records/${dueSub.body.id}`, {}, tokenA)
+      return result.body.next_payment?.slice(0, 10) === shiftDays(warsawToday, 30) ? result : null
+    })
+    assert.equal(dueAfter.body.next_payment.slice(0, 10), shiftDays(warsawToday, 30))
+    const overdueAfter = await api(`/api/collections/subscriptions/records/${overdueSub.body.id}`, {}, tokenA)
+    assert.equal(overdueAfter.body.next_payment.slice(0, 10), shiftDays(warsawToday, 15))
+    const paymentsList = await api('/api/collections/payments/records?perPage=200', {}, admin)
+    const duePayments = paymentsList.body.items.filter((item) => item.subscription === dueSub.body.id)
+    assert.equal(duePayments.length, 1)
+    assert.equal(duePayments[0].paid_on.slice(0, 10), warsawToday)
+    assert.equal(duePayments[0].scheduled_for.slice(0, 10), warsawToday)
+    const overduePayments = paymentsList.body.items
+      .filter((item) => item.subscription === overdueSub.body.id)
+      .map((item) => item.scheduled_for.slice(0, 10))
+      .sort()
+    assert.deepEqual(overduePayments, [-75, -45, -15].map((days) => shiftDays(warsawToday, days)))
+
+    const cronAgain = await api('/api/crons/auto_pay_subscriptions', { method: 'POST' }, admin)
+    assert.equal(cronAgain.status, 204)
+    await wait(500)
+    const paymentsAgain = await api('/api/collections/payments/records?perPage=200', {}, admin)
+    assert.equal(paymentsAgain.body.items.filter((item) => item.subscription === dueSub.body.id).length, 1)
   } finally {
     server.kill('SIGTERM')
     await wait(500)

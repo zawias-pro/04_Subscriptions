@@ -1,6 +1,6 @@
 import { useAppStore } from '../store/appStore.ts'
-import { DEFAULT_BASE_CURRENCY, type Payment } from '../domain/types.ts'
-import { conversionLabel, convertToBase, formatMoney } from '../domain/money.ts'
+import type { Payment } from '../domain/types.ts'
+import { formatMoney } from '../domain/money.ts'
 import { subtractDays, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
@@ -11,8 +11,6 @@ type PastPaymentsProps = {
 const PastPayments = ({ onSelect }: PastPaymentsProps) => {
   const payments = useAppStore((state) => state.payments)
   const subscriptions = useAppStore((state) => state.subscriptions)
-  const rates = useAppStore((state) => state.rates)
-  const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const today = todayIsoDate()
   const cutoff = subtractDays(today, 30)
   const recent = payments
@@ -43,8 +41,6 @@ const PastPayments = ({ onSelect }: PastPaymentsProps) => {
             </thead>
             <tbody>
               {recent.map((item: Payment) => {
-                const converted =
-                  item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
                 const subscription = item.subscription
                   ? subscriptions.find((entry) => entry.id === item.subscription)
                   : subscriptions.find((entry) => entry.name === item.name)
@@ -68,13 +64,8 @@ const PastPayments = ({ onSelect }: PastPaymentsProps) => {
                         <span className="font-medium">{item.name}</span>
                       )}
                     </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      <div className="font-medium">{formatMoney(item.amount, item.currency)}</div>
-                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
-                        {conversionLabel(item.currency, baseCurrency, converted) || (
-                          <span aria-hidden="true">&nbsp;</span>
-                        )}
-                      </div>
+                    <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {formatMoney(item.amount, item.currency)}
                     </td>
                   </tr>
                 )

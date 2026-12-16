@@ -5,7 +5,9 @@ manually entered exchange rates. The app is split into tabs for upcoming
 payments, past payments from the last 30 days, the register and rates. React and
 Vite frontend, PocketBase backend with per-user API rules and SQLite data in
 `pb_data`. Entries of type `subskrypcja` (subscriptions) settle automatically
-when due; the manual `Zapłacone` action applies to invoices and annual fees.
+when due, both by the PocketBase cron job `auto_pay_subscriptions` every 5
+minutes and as a catch-up when the app loads; the manual `Zapłacone` action
+applies to invoices and annual fees.
 
 Preset currencies are PLN, EUR and USD, and every account can add custom
 three-letter currency codes (for example CZK) with a manual rate. Every account
