@@ -49,6 +49,7 @@ const makeFake = (options: FakeOptions) => {
   const subscriptions = (options.subscriptions ?? []).map((record) => ({ ...record }))
   const rates = (options.rates ?? []).map((record) => ({ ...record }))
   const payments: Array<Record<string, unknown>> = []
+  let paymentSeq = 0
   let resolveList: ((value: unknown[]) => void) | null = null
   const delayed = options.delayList
     ? new Promise<unknown[]>((resolve) => {
@@ -88,7 +89,7 @@ const makeFake = (options: FakeOptions) => {
       for (const call of batchCalls) {
         if (call.collection === 'payments' && call.action === 'create') {
           payments.push({
-            id: `pay-${payments.length + 1}`,
+            id: `pay-${++paymentSeq}`,
             collectionId: 'payments_coll_1',
             collectionName: 'payments',
             ...call.data,
@@ -133,14 +134,32 @@ const makeFake = (options: FakeOptions) => {
         if (name === 'payments') return payments
         return []
       },
-      update: async () => {
+      create: async (data: Record<string, unknown>) => {
         directWrites += 1
+        if (name === 'payments') {
+          const record = { id: `pay-${++paymentSeq}`, ...data }
+          payments.push(record)
+          return record
+        }
+        return {}
       },
-      create: async () => {
+      update: async (id: string, data: Record<string, unknown>) => {
         directWrites += 1
+        if (name === 'payments') {
+          const record = payments.find((item) => item.id === id)
+          if (!record) throw new Error('Payment not found')
+          Object.assign(record, data)
+          return record
+        }
+        return {}
       },
-      delete: async () => {
+      delete: async (id: string) => {
         directWrites += 1
+        if (name === 'payments') {
+          const index = payments.findIndex((item) => item.id === id)
+          if (index < 0) throw new Error('Payment not found')
+          payments.splice(index, 1)
+        }
       },
       authRefresh: async () => ({ record: authStore.record, token: authStore.token }),
     }),
@@ -293,6 +312,108 @@ test('saveSettings checks used currencies against fresh server data', async () =
   )
   assert.equal(fake.batchSends, 0)
   assert.equal(fake.directWrites, 0)
+})
+
+test('addPayment records a manual event and rejects automatic subscriptions', async () => {
+  const fake = makeFake({
+    user,
+    subscriptions: [
+      subscriptionRecord({ id: 'sub-manual', name: 'Faktura', type: 'invoice', next_payment: '2026-12-20 00:00:00.000Z' }),
+      subscriptionRecord({ id: 'sub-auto', name: 'Netflix' }),
+    ],
+  })
+  const store = createAppStore(fake.client)
+  await store.getState().loadData()
+
+  await store.getState().addPayment({
+    subscription: 'sub-manual',
+    name: 'Faktura',
+    amount: 120,
+    currency: 'EUR',
+    paid_on: '2026-12-16',
+    scheduled_for: '2026-12-20',
+  })
+
+  assert.equal(store.getState().payments.length, 1)
+  const added = store.getState().payments[0]
+  assert.equal(added.user, 'u1')
+  assert.equal(added.subscription, 'sub-manual')
+  assert.equal(added.name, 'Faktura')
+  assert.equal(added.amount, 120)
+  assert.equal(added.currency, 'EUR')
+  assert.equal(added.paid_on, '2026-12-16')
+  assert.equal(added.scheduled_for, '2026-12-20')
+
+  await assert.rejects(
+    () =>
+      store.getState().addPayment({
+        subscription: 'sub-auto',
+        name: 'Netflix',
+        amount: 100,
+        currency: 'EUR',
+        paid_on: '2026-12-16',
+        scheduled_for: '2026-12-16',
+      }),
+    /automatycznie/,
+  )
+  await assert.rejects(
+    () =>
+      store.getState().addPayment({
+        subscription: 'sub-manual',
+        name: 'Faktura',
+        amount: 120,
+        currency: 'EUR',
+        paid_on: 'nie-data',
+        scheduled_for: '',
+      }),
+    /datę opłacenia/,
+  )
+  assert.equal(store.getState().payments.length, 1)
+})
+
+test('updatePayment edits an event and deletePayment removes it', async () => {
+  const fake = makeFake({
+    user,
+    subscriptions: [
+      subscriptionRecord({
+        id: 'sub-manual',
+        name: 'Firma',
+        type: 'annual_fee',
+        next_payment: '2026-12-20 00:00:00.000Z',
+      }),
+    ],
+  })
+  const store = createAppStore(fake.client)
+  await store.getState().loadData()
+  await store.getState().addPayment({
+    subscription: 'sub-manual',
+    name: 'Firma',
+    amount: 200,
+    currency: 'EUR',
+    paid_on: '2026-12-16',
+    scheduled_for: '2026-12-20',
+  })
+  const id = store.getState().payments[0].id
+
+  await store.getState().updatePayment(id, {
+    name: 'Firma (korekta)',
+    amount: 210,
+    currency: 'PLN',
+    paid_on: '2026-12-17',
+    scheduled_for: '',
+  })
+
+  assert.equal(store.getState().payments.length, 1)
+  const updated = store.getState().payments[0]
+  assert.equal(updated.name, 'Firma (korekta)')
+  assert.equal(updated.amount, 210)
+  assert.equal(updated.currency, 'PLN')
+  assert.equal(updated.paid_on, '2026-12-17')
+  assert.equal(updated.scheduled_for, '')
+  assert.equal(updated.subscription, 'sub-manual')
+
+  await store.getState().deletePayment(id)
+  assert.equal(store.getState().payments.length, 0)
 })
 
 test('logout discards a stale in-flight loadData response', async () => {

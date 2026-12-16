@@ -1,0 +1,147 @@
+import { useState } from 'react'
+import { useAppStore } from '../store/appStore.ts'
+import { errorMessage } from '../lib/records.ts'
+import type { Payment } from '../domain/types.ts'
+import { formatMoney } from '../domain/money.ts'
+import { PaymentFormModal } from './PaymentFormModal.tsx'
+import {
+  dangerButtonClass,
+  formatDate,
+  primaryButtonClass,
+  smallButtonClass,
+  tableCardClass,
+  tableClass,
+  tableRowClass,
+  tdClass,
+  thClass,
+} from './ui.ts'
+
+type PaymentRegisterProps = {
+  onSelect: (id: string) => void
+}
+
+const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
+  const payments = useAppStore((state) => state.payments)
+  const subscriptions = useAppStore((state) => state.subscriptions)
+  const deletePayment = useAppStore((state) => state.deletePayment)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<Payment | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const sorted = payments
+    .slice()
+    .sort((left, right) => right.paid_on.localeCompare(left.paid_on) || left.name.localeCompare(right.name, 'pl'))
+
+  const openNew = () => {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  const openEdit = (item: Payment) => {
+    setEditing(item)
+    setFormOpen(true)
+  }
+
+  const remove = async (item: Payment) => {
+    if (!window.confirm(`Usunąć płatność „${item.name}” z ${formatDate(item.paid_on)}?`)) return
+    setActionError(null)
+    setBusyId(item.id)
+    try {
+      await deletePayment(item.id)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <section className={tableCardClass}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-semibold text-ink">Rejestr płatności</h2>
+          <span className="text-xs text-ink-2">{sorted.length} płatności</span>
+        </div>
+        <button type="button" className={`${primaryButtonClass} px-3 py-1.5 text-xs`} onClick={openNew}>
+          Dodaj płatność
+        </button>
+      </div>
+
+      {actionError ? (
+        <p className="border-b border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{actionError}</p>
+      ) : null}
+
+      {sorted.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-ink-2">
+          Brak płatności w rejestrze. Płatności subskrypcji zapisuje automatycznie cron, a faktury i opłaty roczne
+          dodajesz ręcznie.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className={tableClass}>
+            <thead>
+              <tr>
+                <th className={thClass}>Opłacono</th>
+                <th className={thClass}>Termin</th>
+                <th className={thClass}>Nazwa</th>
+                <th className={`${thClass} text-right`}>Kwota</th>
+                <th className={`${thClass} text-right`}>Akcje</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((item) => {
+                const subscription = item.subscription
+                  ? subscriptions.find((entry) => entry.id === item.subscription)
+                  : undefined
+                return (
+                  <tr key={item.id} className={tableRowClass}>
+                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
+                    <td className={`${tdClass} tabular-nums text-ink-2`}>
+                      {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
+                    </td>
+                    <td className={`${tdClass} whitespace-normal break-words`}>
+                      {subscription ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelect(subscription.id)}
+                          title="Pokaż szczegóły"
+                          className="text-left font-medium text-accent hover:underline"
+                        >
+                          {item.name}
+                        </button>
+                      ) : (
+                        <span className="font-medium">{item.name}</span>
+                      )}
+                    </td>
+                    <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {formatMoney(item.amount, item.currency)}
+                    </td>
+                    <td className={`${tdClass} text-right`}>
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        <button type="button" className={smallButtonClass} onClick={() => openEdit(item)}>
+                          Edytuj
+                        </button>
+                        <button
+                          type="button"
+                          className={dangerButtonClass}
+                          onClick={() => void remove(item)}
+                          disabled={busyId === item.id}
+                        >
+                          {busyId === item.id ? '...' : 'Usuń'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {formOpen ? <PaymentFormModal payment={editing} onClose={() => setFormOpen(false)} /> : null}
+    </section>
+  )
+}
+
+export { PaymentRegister }

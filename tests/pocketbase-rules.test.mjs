@@ -241,6 +241,35 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     const pay2 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
     assert.equal(pay2.status, 400)
 
+    const movePaymentB = await api(
+      `/api/collections/payments/records/${pay1.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ amount: 1 }) },
+      tokenB,
+    )
+    assert.ok(movePaymentB.status === 403 || movePaymentB.status === 404)
+    const deletePaymentB = await api(
+      `/api/collections/payments/records/${pay1.body.id}`,
+      { method: 'DELETE' },
+      tokenB,
+    )
+    assert.ok(deletePaymentB.status === 403 || deletePaymentB.status === 404)
+    const editPaymentA = await api(
+      `/api/collections/payments/records/${pay1.body.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ amount: 150, paid_on: '2026-12-17 00:00:00.000Z' }),
+      },
+      tokenA,
+    )
+    assert.equal(editPaymentA.status, 200, JSON.stringify(editPaymentA.body))
+    assert.equal(editPaymentA.body.amount, 150)
+    const deletePaymentA = await api(
+      `/api/collections/payments/records/${pay1.body.id}`,
+      { method: 'DELETE' },
+      tokenA,
+    )
+    assert.equal(deletePaymentA.status, 204)
+
     const autoSub = await api(
       '/api/collections/subscriptions/records',
       { method: 'POST', body: JSON.stringify({ ...subPayload, name: 'Auto batch', next_payment: '2026-12-16 00:00:00.000Z' }) },

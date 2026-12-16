@@ -7,10 +7,11 @@ import {
   type Currency,
   type CurrencyRate,
   type Payment,
+  type PaymentInput,
   type Subscription,
   type SubscriptionInput,
 } from '../domain/types.ts'
-import { nextPaymentAfterPaid, todayIsoDate } from '../domain/schedule.ts'
+import { isValidIsoDate, nextPaymentAfterPaid, todayIsoDate } from '../domain/schedule.ts'
 import { roundRate, usedCurrenciesWithoutRate } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
@@ -50,6 +51,9 @@ type AppState = {
   saveSubscription: (input: SubscriptionInput, id?: string) => Promise<void>
   deleteSubscription: (id: string) => Promise<void>
   markPaid: (id: string) => Promise<PaidResult>
+  addPayment: (input: PaymentInput) => Promise<void>
+  updatePayment: (id: string, input: Omit<PaymentInput, 'subscription'>) => Promise<void>
+  deletePayment: (id: string) => Promise<void>
 }
 
 const toPayload = (input: SubscriptionInput) => ({
@@ -65,6 +69,25 @@ const toPayload = (input: SubscriptionInput) => ({
   lead_days: input.lead_days,
   estimated: input.estimated,
 })
+
+const toPaymentPayload = (input: Omit<PaymentInput, 'subscription'>) => {
+  if (!input.name.trim()) throw new Error('Nazwa płatności jest wymagana.')
+  if (!Number.isFinite(input.amount) || input.amount < 0.01) {
+    throw new Error('Kwota płatności musi wynosić co najmniej 0,01.')
+  }
+  if (!isCurrencyCode(input.currency)) throw new Error('Niepoprawny kod waluty.')
+  if (!isValidIsoDate(input.paid_on)) throw new Error('Podaj poprawną datę opłacenia.')
+  if (input.scheduled_for !== '' && !isValidIsoDate(input.scheduled_for)) {
+    throw new Error('Podaj poprawną datę terminu.')
+  }
+  return {
+    name: input.name.trim(),
+    amount: input.amount,
+    currency: input.currency,
+    paid_on: isoDateToPb(input.paid_on),
+    scheduled_for: isoDateToPb(input.scheduled_for),
+  }
+}
 
 const normalizeBaseCurrency = async (client: PocketBase, user: AuthUser): Promise<AuthUser> => {
   if (user.base_currency) {
@@ -271,6 +294,32 @@ const createAppStore = (client: PocketBase) => {
       await batch.send()
       await get().loadData()
       return { nextPayment, skipped }
+    },
+
+    addPayment: async (input) => {
+      const user = get().authUser
+      if (!user) throw new Error('Brak zalogowanego użytkownika.')
+      const item = get().subscriptions.find((subscription) => subscription.id === input.subscription)
+      if (!item) throw new Error('Nie znaleziono pozycji płatności.')
+      if (!isManualPaymentType(item.type)) {
+        throw new Error('Płatności subskrypcji dodaje automatycznie cron; możesz edytować lub usunąć istniejące.')
+      }
+      await client.collection('payments').create({
+        ...toPaymentPayload(input),
+        user: user.id,
+        subscription: item.id,
+      })
+      await get().loadData()
+    },
+
+    updatePayment: async (id, input) => {
+      await client.collection('payments').update(id, toPaymentPayload(input))
+      await get().loadData()
+    },
+
+    deletePayment: async (id) => {
+      await client.collection('payments').delete(id)
+      await get().loadData()
     },
   }))
 }

@@ -62,3 +62,5 @@ export type Payment = {
 }
 
 export type SubscriptionInput = Omit<Subscription, 'id' | 'user'>
+
+export type PaymentInput = Omit<Payment, 'id' | 'user'>

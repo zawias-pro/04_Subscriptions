@@ -3,16 +3,18 @@ import { useAppStore } from '../store/appStore.ts'
 import { SummaryCards } from './SummaryCards.tsx'
 import { UpcomingPayments } from './UpcomingPayments.tsx'
 import { PastPayments } from './PastPayments.tsx'
+import { PaymentRegister } from './PaymentRegister.tsx'
 import { Register } from './Register.tsx'
 import { RatesPanel } from './RatesPanel.tsx'
 import { SubscriptionDetail } from './SubscriptionDetail.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 
-type Tab = 'upcoming' | 'past' | 'register' | 'rates'
+type Tab = 'upcoming' | 'past' | 'payments' | 'register' | 'rates'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'upcoming', label: 'Nadchodzące' },
   { id: 'past', label: 'Przeszłe' },
+  { id: 'payments', label: 'Rejestr płatności' },
   { id: 'register', label: 'Rejestr' },
   { id: 'rates', label: 'Kursy walut' },
 ]
@@ -115,6 +117,7 @@ const Dashboard = () => {
                   </div>
                 ) : null}
                 {tab === 'past' ? <PastPayments onSelect={setSelectedId} /> : null}
+                {tab === 'payments' ? <PaymentRegister onSelect={setSelectedId} /> : null}
                 {tab === 'register' ? <Register onSelect={setSelectedId} /> : null}
                 {tab === 'rates' ? <RatesPanel /> : null}
               </>
