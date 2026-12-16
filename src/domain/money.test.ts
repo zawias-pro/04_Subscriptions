@@ -4,6 +4,7 @@ import {
   activeAnnualTotal,
   activeMonthlyTotal,
   annualCostInBase,
+  conversionLabel,
   convertToBase,
   formatMoney,
   missingRateCurrencies,
@@ -124,6 +125,12 @@ test('money formatting always groups thousands consistently', () => {
   assert.equal(monthly.replace(/\u00a0/g, ' '), '4 760,78 zł')
   assert.equal(annual.replace(/\u00a0/g, ' '), '57 922,88 zł')
   assert.equal(formatMoney(1234.5, '??').replace(/\u00a0/g, ' '), '1 234,50 ??')
+})
+
+test('conversion label is empty for the base currency and explains missing rates', () => {
+  assert.equal(conversionLabel('PLN', 'PLN', null), '')
+  assert.equal(conversionLabel('EUR', 'PLN', null), 'brak kursu')
+  assert.equal(conversionLabel('EUR', 'PLN', 17.37).replace(/\u00a0/g, ' '), '≈ 17,37 zł')
 })
 
 test('rates are rounded to four decimal places', () => {

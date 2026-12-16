@@ -114,7 +114,7 @@ const Dashboard = () => {
                     <UpcomingPayments onSelect={setSelectedId} />
                   </div>
                 ) : null}
-                {tab === 'past' ? <PastPayments /> : null}
+                {tab === 'past' ? <PastPayments onSelect={setSelectedId} /> : null}
                 {tab === 'register' ? <Register onSelect={setSelectedId} /> : null}
                 {tab === 'rates' ? <RatesPanel /> : null}
               </>

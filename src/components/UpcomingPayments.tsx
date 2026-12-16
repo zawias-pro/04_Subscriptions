@@ -7,7 +7,7 @@ import {
   isManualPaymentType,
   type Subscription,
 } from '../domain/types.ts'
-import { convertToBase, formatMoney } from '../domain/money.ts'
+import { conversionLabel, convertToBase, formatMoney } from '../domain/money.ts'
 import { cycleLabel, daysUntil, relativePaymentLabel, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, smallButtonClass, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
@@ -117,11 +117,11 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                         {item.estimated ? 'ok. ' : ''}
                         {formatMoney(item.amount, item.currency)}
                       </div>
-                      {item.currency !== baseCurrency ? (
-                        <div className="text-[11px] text-ink-2">
-                          {converted === null ? 'brak kursu' : `≈ ${formatMoney(converted, baseCurrency)}`}
-                        </div>
-                      ) : null}
+                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
+                        {conversionLabel(item.currency, baseCurrency, converted) || (
+                          <span aria-hidden="true">&nbsp;</span>
+                        )}
+                      </div>
                     </td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{cycleLabel(item.cycle_days, item.anchor)}</td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{TYPE_LABELS[item.type]}</td>
@@ -137,7 +137,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                         </button>
                       ) : (
                         <span
-                          className="text-[11px] text-ink-2"
+                          className="inline-flex min-h-11 items-center justify-end text-[11px] text-ink-2 sm:min-h-7"
                           title="Płatność automatyczna: zapisuje się sama w terminie"
                         >
                           automatyczna

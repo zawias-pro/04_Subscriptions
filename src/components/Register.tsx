@@ -152,7 +152,9 @@ const Register = ({ onSelect }: RegisterProps) => {
                         {item.estimated ? 'ok. ' : ''}
                         {formatMoney(item.amount, item.currency)}
                       </div>
-                      <div className="text-[11px] text-ink-2">{monthlyLabel(item, convertedMonthly, baseCurrency)}</div>
+                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
+                        {monthlyLabel(item, convertedMonthly, baseCurrency) || <span aria-hidden="true">&nbsp;</span>}
+                      </div>
                     </td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>
                       {cycleLabel(item.cycle_days, item.anchor)}

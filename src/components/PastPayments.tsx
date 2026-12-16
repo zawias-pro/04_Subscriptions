@@ -1,11 +1,16 @@
 import { useAppStore } from '../store/appStore.ts'
 import { DEFAULT_BASE_CURRENCY, type Payment } from '../domain/types.ts'
-import { convertToBase, formatMoney } from '../domain/money.ts'
+import { conversionLabel, convertToBase, formatMoney } from '../domain/money.ts'
 import { subtractDays, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
-const PastPayments = () => {
+type PastPaymentsProps = {
+  onSelect: (id: string) => void
+}
+
+const PastPayments = ({ onSelect }: PastPaymentsProps) => {
   const payments = useAppStore((state) => state.payments)
+  const subscriptions = useAppStore((state) => state.subscriptions)
   const rates = useAppStore((state) => state.rates)
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const today = todayIsoDate()
@@ -40,20 +45,36 @@ const PastPayments = () => {
               {recent.map((item: Payment) => {
                 const converted =
                   item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
+                const subscription = item.subscription
+                  ? subscriptions.find((entry) => entry.id === item.subscription)
+                  : subscriptions.find((entry) => entry.name === item.name)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
                     </td>
-                    <td className={`${tdClass} whitespace-normal break-words font-medium`}>{item.name}</td>
+                    <td className={`${tdClass} whitespace-normal break-words`}>
+                      {subscription ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelect(subscription.id)}
+                          title="Pokaż szczegóły"
+                          className="text-left font-medium text-accent hover:underline"
+                        >
+                          {item.name}
+                        </button>
+                      ) : (
+                        <span className="font-medium">{item.name}</span>
+                      )}
+                    </td>
                     <td className={`${tdClass} text-right tabular-nums`}>
                       <div className="font-medium">{formatMoney(item.amount, item.currency)}</div>
-                      {item.currency !== baseCurrency ? (
-                        <div className="text-[11px] text-ink-2">
-                          {converted === null ? 'brak kursu' : `≈ ${formatMoney(converted, baseCurrency)}`}
-                        </div>
-                      ) : null}
+                      <div className="min-h-4 text-[11px] leading-4 text-ink-2">
+                        {conversionLabel(item.currency, baseCurrency, converted) || (
+                          <span aria-hidden="true">&nbsp;</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 )
