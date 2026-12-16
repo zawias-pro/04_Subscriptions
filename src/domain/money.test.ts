@@ -5,6 +5,7 @@ import {
   activeMonthlyTotal,
   annualCostInBase,
   convertToBase,
+  formatMoney,
   missingRateCurrencies,
   monthlyCostInBase,
   rateFor,
@@ -115,6 +116,14 @@ test('used currencies without a rate are reported with the positions that use th
     { code: 'CZK', names: ['Xbox'] },
   ])
   assert.deepEqual(usedCurrenciesWithoutRate(items, 'EUR', ['PLN', 'CZK']), [])
+})
+
+test('money formatting always groups thousands consistently', () => {
+  const monthly = formatMoney(4760.78, 'PLN')
+  const annual = formatMoney(57922.88, 'PLN')
+  assert.equal(monthly.replace(/\u00a0/g, ' '), '4 760,78 zł')
+  assert.equal(annual.replace(/\u00a0/g, ' '), '57 922,88 zł')
+  assert.equal(formatMoney(1234.5, '??').replace(/\u00a0/g, ' '), '1 234,50 ??')
 })
 
 test('rates are rounded to four decimal places', () => {

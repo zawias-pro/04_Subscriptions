@@ -71,9 +71,14 @@ export const rebaseRates = (
 
 export const formatMoney = (value: number, currency: Currency): string => {
   try {
-    return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)
+    return new Intl.NumberFormat('pl-PL', { style: 'currency', currency, useGrouping: 'always' }).format(value)
   } catch {
-    return `${value.toFixed(2)} ${currency}`
+    const number = new Intl.NumberFormat('pl-PL', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: 'always',
+    }).format(value)
+    return `${number} ${currency}`
   }
 }
 
