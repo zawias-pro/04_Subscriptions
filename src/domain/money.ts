@@ -1,4 +1,5 @@
 import type { Currency, CurrencyRate, Subscription } from './types.ts'
+import { effectiveCycleDays } from './schedule.ts'
 
 export const roundRate = (value: number): number => Math.round(value * 10000) / 10000
 
@@ -15,16 +16,33 @@ export const convertToBase = (amount: number, code: Currency, baseCurrency: Curr
   return amount * rate
 }
 
-export const monthlyCostInBase = (subscription: Subscription, baseCurrency: Currency, rates: CurrencyRate[]): number | null => {
+const normalizedCostInBase = (
+  subscription: Subscription,
+  baseCurrency: Currency,
+  rates: CurrencyRate[],
+  days: number,
+): number | null => {
   const converted = convertToBase(subscription.amount, subscription.currency, baseCurrency, rates)
-  if (converted === null || subscription.cycle_days <= 0) return null
-  return (converted / subscription.cycle_days) * 30
+  if (converted === null) return null
+  const cycleDays = effectiveCycleDays(subscription.cycle_days, subscription.anchor)
+  return (converted / cycleDays) * days
 }
+
+export const monthlyCostInBase = (subscription: Subscription, baseCurrency: Currency, rates: CurrencyRate[]): number | null =>
+  normalizedCostInBase(subscription, baseCurrency, rates, 30)
+
+export const annualCostInBase = (subscription: Subscription, baseCurrency: Currency, rates: CurrencyRate[]): number | null =>
+  normalizedCostInBase(subscription, baseCurrency, rates, 365)
 
 export const activeMonthlyTotal = (subscriptions: Subscription[], baseCurrency: Currency, rates: CurrencyRate[]): number =>
   subscriptions
     .filter((item) => item.status === 'active')
     .reduce((sum, item) => sum + (monthlyCostInBase(item, baseCurrency, rates) ?? 0), 0)
+
+export const activeAnnualTotal = (subscriptions: Subscription[], baseCurrency: Currency, rates: CurrencyRate[]): number =>
+  subscriptions
+    .filter((item) => item.status === 'active')
+    .reduce((sum, item) => sum + (annualCostInBase(item, baseCurrency, rates) ?? 0), 0)
 
 export const rebaseRates = (
   rates: CurrencyRate[],
@@ -42,7 +60,11 @@ export const rebaseRates = (
   const result: Array<{ code: Currency; rate_to_base: number }> = []
   for (const [code, rate] of byCode) {
     if (code === toBase) continue
-    result.push({ code, rate_to_base: roundRate(rate / toBaseRate) })
+    const rebased = roundRate(rate / toBaseRate)
+    if (rebased <= 0) {
+      throw new Error(`Kurs ${code} po przeliczeniu na ${toBase} zaokrągla się do zera przy 4 miejscach po przecinku.`)
+    }
+    result.push({ code, rate_to_base: rebased })
   }
   return result
 }

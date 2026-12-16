@@ -5,8 +5,12 @@ import {
   anchorLabel,
   cycleLabel,
   daysUntil,
+  effectiveCycleDays,
   formatAnchor,
+  isDateAlignedWithAnchor,
   isValidAnchor,
+  isValidIsoDate,
+  nextPaymentAfterPaid,
   parseAnchor,
   previousDate,
   relativePaymentLabel,
@@ -114,11 +118,57 @@ test('simulation returns two occurrences back, the next payment, and six forward
   ])
 })
 
-test('cycle label shows the anchor only when it changes the schedule', () => {
+test('cycle label follows the effective anchor cycle', () => {
   assert.equal(cycleLabel(30, ''), 'co 30 dni')
   assert.equal(cycleLabel(30, '+30 dni'), 'co 30 dni')
-  assert.equal(cycleLabel(30, '+14 dni'), 'co 30 dni, kotwica: +14 dni')
+  assert.equal(cycleLabel(30, '+14 dni'), 'co 14 dni')
   assert.equal(cycleLabel(365, ''), 'co rok')
-  assert.equal(cycleLabel(30, 'dzień 5'), 'co 30 dni, kotwica: dzień 5 miesiąca')
-  assert.equal(cycleLabel(90, 'koniec kwartału'), 'co 90 dni, kotwica: koniec kwartału')
+  assert.equal(cycleLabel(30, 'dzień 5'), 'co miesiąc')
+  assert.equal(cycleLabel(90, 'koniec kwartału'), 'co kwartał')
+})
+
+test('effective cycle days come from the anchor when it overrides the cycle', () => {
+  assert.equal(effectiveCycleDays(30, ''), 30)
+  assert.equal(effectiveCycleDays(30, '+14 dni'), 14)
+  assert.equal(effectiveCycleDays(30, 'dzień 5'), 30)
+  assert.equal(effectiveCycleDays(30, 'koniec kwartału'), 90)
+})
+
+test('a 365-day yearly cycle keeps the calendar date across leap years', () => {
+  assert.equal(advanceDate('2027-03-01', 365, ''), '2028-03-01')
+  assert.equal(advanceDate('2028-02-29', 365, ''), '2029-02-28')
+  assert.equal(previousDate('2029-02-28', 365, ''), '2028-02-28')
+  assert.equal(previousDate('2028-03-01', 365, ''), '2027-03-01')
+})
+
+test('strict dates reject impossible calendar dates', () => {
+  assert.equal(isValidIsoDate('2026-02-28'), true)
+  assert.equal(isValidIsoDate('2028-02-29'), true)
+  assert.equal(isValidIsoDate('2026-02-31'), false)
+  assert.equal(isValidIsoDate('2026-2-3'), false)
+  assert.throws(() => advanceDate('2026-02-31', 30, ''), /Niepoprawna data/)
+})
+
+test('date alignment with anchor rejects dates outside the anchor grid', () => {
+  assert.equal(isDateAlignedWithAnchor('2027-01-05', 'dzień 5'), true)
+  assert.equal(isDateAlignedWithAnchor('2027-01-20', 'dzień 5'), false)
+  assert.equal(isDateAlignedWithAnchor('2026-02-28', 'dzień 31'), true)
+  assert.equal(isDateAlignedWithAnchor('2026-12-31', 'koniec kwartału'), true)
+  assert.equal(isDateAlignedWithAnchor('2026-10-15', 'koniec kwartału'), false)
+  assert.equal(isDateAlignedWithAnchor('2026-02-31', 'dzień 5'), false)
+})
+
+test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {
+  assert.deepEqual(nextPaymentAfterPaid('2026-12-16', 30, '', '2026-12-16'), {
+    nextPayment: '2027-01-15',
+    skipped: 0,
+  })
+  assert.deepEqual(nextPaymentAfterPaid('2025-01-15', 30, '', '2026-12-16'), {
+    nextPayment: '2027-01-05',
+    skipped: 23,
+  })
+  assert.deepEqual(nextPaymentAfterPaid('2027-01-05', 30, 'dzień 5', '2027-01-05'), {
+    nextPayment: '2027-02-05',
+    skipped: 0,
+  })
 })

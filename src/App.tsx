@@ -3,6 +3,7 @@ import { useAppStore } from './store/appStore.ts'
 import { useOnlineStatus } from './hooks/useOnlineStatus.ts'
 import { AuthForm } from './auth/AuthForm.tsx'
 import { Dashboard } from './components/Dashboard.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 
 const App = () => {
   const isAuthChecked = useAppStore((state) => state.isAuthChecked)
@@ -32,7 +33,7 @@ const App = () => {
           Brak połączenia z internetem. Aplikacja wymaga sieci, żeby odczytać i zapisać dane.
         </div>
       ) : null}
-      {page()}
+      <ErrorBoundary>{page()}</ErrorBoundary>
     </>
   )
 }

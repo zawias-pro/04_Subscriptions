@@ -8,16 +8,7 @@
     <meta name="theme-color" content="#0071e3" />
     <meta name="description" content="Rejestr subskrypcji, nadchodzące płatności i kursy walut" />
     <title>04_Subscriptions</title>
-    <script>
-      (() => {
-        let theme = localStorage.getItem('04-subscriptions-theme')
-        if (theme !== 'light' && theme !== 'dark') {
-          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-        }
-        document.documentElement.classList.toggle('dark', theme === 'dark')
-        document.documentElement.style.colorScheme = theme
-      })()
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

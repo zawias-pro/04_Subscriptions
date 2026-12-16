@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import PocketBase from 'pocketbase'
+
+const binary = process.env.POCKETBASE_BIN
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test('PocketBase rules, schema validation and hooks enforce ownership and rate usage', { skip: !binary }, async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'subscriptions-pb-'))
+  const port = 18200 + Math.floor(Math.random() * 1000)
+  const base = `http://127.0.0.1:${port}`
+  const superuser = spawnSync(
+    binary,
+    ['superuser', 'upsert', 'admin@example.com', 'strong-admin-pass', '--dir', dataDir],
+    { encoding: 'utf8' },
+  )
+  assert.equal(superuser.status, 0, superuser.stderr || superuser.stdout)
+
+  const server = spawn(
+    binary,
+    [
+      'serve',
+      `--http=127.0.0.1:${port}`,
+      `--dir=${dataDir}`,
+      `--migrationsDir=${join(root, 'pb_migrations')}`,
+      `--hooksDir=${join(root, 'pb_hooks')}`,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  let logs = ''
+  server.stdout.on('data', (chunk) => (logs += chunk))
+  server.stderr.on('data', (chunk) => (logs += chunk))
+
+  const api = async (path, options = {}, token) => {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) }
+    if (token) headers.Authorization = token
+    const response = await fetch(base + path, { ...options, headers })
+    const text = await response.text()
+    let body = text
+    try {
+      body = JSON.parse(text)
+    } catch {}
+    return { status: response.status, body }
+  }
+  const auth = async (collection, email, password) => {
+    const result = await api(`/api/collections/${collection}/auth-with-password`, {
+      method: 'POST',
+      body: JSON.stringify({ identity: email, password }),
+    })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    return result.body.token
+  }
+
+  try {
+    let healthy = false
+    for (let attempt = 0; attempt < 40 && !healthy; attempt++) {
+      try {
+        const response = await fetch(`${base}/api/health`)
+        healthy = response.ok
+      } catch {}
+      if (!healthy) await wait(150)
+    }
+    assert.ok(healthy, `PocketBase did not start: ${logs}`)
+
+    const admin = await auth('_superusers', 'admin@example.com', 'strong-admin-pass')
+    const createUser = async (email) => {
+      const result = await api(
+        '/api/collections/users/records',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email,
+            password: 'user-pass-1234',
+            passwordConfirm: 'user-pass-1234',
+            base_currency: 'EUR',
+          }),
+        },
+        admin,
+      )
+      assert.equal(result.status, 200, JSON.stringify(result.body))
+      return result.body
+    }
+    const userA = await createUser('a@example.com')
+    const userB = await createUser('b@example.com')
+    const tokenA = await auth('users', 'a@example.com', 'user-pass-1234')
+    const tokenB = await auth('users', 'b@example.com', 'user-pass-1234')
+
+    const subPayload = {
+      user: userA.id,
+      name: 'Netflix',
+      amount: 100,
+      currency: 'EUR',
+      cycle_days: 30,
+      anchor: '',
+      next_payment: '2026-12-16 00:00:00.000Z',
+      status: 'active',
+      type: 'subscription',
+      notes: '',
+      lead_days: 7,
+      estimated: false,
+    }
+    const subA = await api('/api/collections/subscriptions/records', { method: 'POST', body: JSON.stringify(subPayload) }, tokenA)
+    assert.equal(subA.status, 200, JSON.stringify(subA.body))
+
+    for (const [label, overrides] of [
+      ['invalid anchor text', { name: 'Bad 1', anchor: 'co miesiąc' }],
+      ['out-of-range day anchor', { name: 'Bad 2', anchor: 'dzień 32' }],
+      ['non-integer cycle', { name: 'Bad 3', cycle_days: 1.5 }],
+      ['missing currency', { name: 'Bad 4', currency: '' }],
+    ]) {
+      const result = await api(
+        '/api/collections/subscriptions/records',
+        { method: 'POST', body: JSON.stringify({ ...subPayload, ...overrides }) },
+        tokenA,
+      )
+      assert.equal(result.status, 400, `${label}: ${JSON.stringify(result.body)}`)
+    }
+
+    const listB = await api('/api/collections/subscriptions/records', {}, tokenB)
+    assert.equal(listB.status, 200)
+    assert.equal(listB.body.items.length, 0)
+    for (const [method, path, body] of [
+      ['GET', `/api/collections/subscriptions/records/${subA.body.id}`],
+      ['PATCH', `/api/collections/subscriptions/records/${subA.body.id}`, { name: 'Hacked' }],
+      ['DELETE', `/api/collections/subscriptions/records/${subA.body.id}`],
+    ]) {
+      const result = await api(path, { method, body: body ? JSON.stringify(body) : undefined }, tokenB)
+      assert.ok(result.status === 404 || result.status === 403, `${method} ${path}: ${result.status}`)
+    }
+
+    const listUsers = await api('/api/collections/users/records', {}, tokenB)
+    assert.ok(listUsers.status === 403 || listUsers.status === 404)
+    const viewUserA = await api(`/api/collections/users/records/${userA.id}`, {}, tokenB)
+    assert.ok(viewUserA.status === 403 || viewUserA.status === 404)
+    const updateUserA = await api(
+      `/api/collections/users/records/${userA.id}`,
+      { method: 'PATCH', body: JSON.stringify({ base_currency: 'USD' }) },
+      tokenB,
+    )
+    assert.ok(updateUserA.status === 403 || updateUserA.status === 404)
+    const updateSelf = await api(
+      `/api/collections/users/records/${userA.id}`,
+      { method: 'PATCH', body: JSON.stringify({ base_currency: 'PLN' }) },
+      tokenA,
+    )
+    assert.equal(updateSelf.status, 200)
+    assert.equal(updateSelf.body.base_currency, 'PLN')
+
+    const subB = await api(
+      '/api/collections/subscriptions/records',
+      { method: 'POST', body: JSON.stringify({ ...subPayload, user: userB.id, name: 'B sub' }) },
+      tokenB,
+    )
+    assert.equal(subB.status, 200)
+    const moveB = await api(
+      `/api/collections/subscriptions/records/${subB.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ user: userA.id }) },
+      tokenB,
+    )
+    assert.equal(moveB.status, 403)
+
+    const rateCZK = await api(
+      '/api/collections/currency_rates/records',
+      { method: 'POST', body: JSON.stringify({ user: userA.id, code: 'CZK', rate_to_base: 0.04 }) },
+      tokenA,
+    )
+    assert.equal(rateCZK.status, 200)
+    const subCZK = await api(
+      '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Xbox',
+          currency: 'CZK',
+          next_payment: '2026-12-20 00:00:00.000Z',
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(subCZK.status, 200)
+    const deleteUsedRate = await api(
+      `/api/collections/currency_rates/records/${rateCZK.body.id}`,
+      { method: 'DELETE' },
+      tokenA,
+    )
+    assert.equal(deleteUsedRate.status, 400)
+    assert.match(String(deleteUsedRate.body.message), /Xbox/)
+
+    const pbA = new PocketBase(base)
+    await pbA.collection('users').authWithPassword('a@example.com', 'user-pass-1234')
+    const changeBase = pbA.createBatch()
+    changeBase.collection('users').update(userA.id, { base_currency: 'CZK' })
+    changeBase.collection('currency_rates').delete(rateCZK.body.id)
+    await changeBase.send()
+    const afterBase = await api(`/api/collections/users/records/${userA.id}`, {}, admin)
+    assert.equal(afterBase.body.base_currency, 'CZK')
+    const deletedBaseRate = await api(`/api/collections/currency_rates/records/${rateCZK.body.id}`, {}, admin)
+    assert.ok(deletedBaseRate.status === 404 || deletedBaseRate.status === 403)
+
+    const rateGBP = await api(
+      '/api/collections/currency_rates/records',
+      { method: 'POST', body: JSON.stringify({ user: userA.id, code: 'GBP', rate_to_base: 1.2 }) },
+      tokenA,
+    )
+    assert.equal(rateGBP.status, 200)
+    const deleteUnusedRate = await api(
+      `/api/collections/currency_rates/records/${rateGBP.body.id}`,
+      { method: 'DELETE' },
+      tokenA,
+    )
+    assert.equal(deleteUnusedRate.status, 204)
+
+    const paymentPayload = {
+      user: userA.id,
+      subscription: subA.body.id,
+      name: 'Netflix',
+      amount: 100,
+      currency: 'EUR',
+      paid_on: '2026-12-16 00:00:00.000Z',
+      scheduled_for: '2026-12-16 00:00:00.000Z',
+    }
+    const pay1 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
+    assert.equal(pay1.status, 200)
+    const pay2 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
+    assert.equal(pay2.status, 400)
+  } finally {
+    server.kill('SIGTERM')
+    await wait(500)
+    rmSync(dataDir, { recursive: true, force: true })
+  }
+})

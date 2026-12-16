@@ -8,9 +8,10 @@ Vite frontend, PocketBase backend with per-user API rules and SQLite data in
 
 Preset currencies are PLN, EUR and USD, and every account can add custom
 three-letter currency codes (for example CZK) with a manual rate. Every account
-starts with EUR as the base currency and can switch it in the header. Rates are
-stored per user in `currency_rates` relative to the current base currency;
-switching the base currency clears the saved rates.
+starts with EUR as the base currency and can switch it in the `Kursy walut` tab.
+Rates are stored per user in `currency_rates` relative to the current base
+currency; switching the base currency rebases the saved rates instead of
+clearing them. A rate used by any subscription cannot be removed.
 
 ## Development
 
@@ -18,14 +19,16 @@ switching the base currency clears the saved rates.
 podman compose up --build
 ```
 
-Frontend: http://localhost:5178
+Frontend: http://127.0.0.1:5178
 PocketBase API: http://127.0.0.1:8090/api
 PocketBase admin dashboard: http://127.0.0.1:8090/_/
+
+Both dev ports are bound to `127.0.0.1` and are not exposed on the LAN.
 
 Create the local PocketBase superuser:
 
 ```sh
-podman compose exec pocketbase /pb/pocketbase superuser create admin@admin.com admin123 --dir=/pb/pb_data
+podman compose exec pocketbase /pb/pocketbase superuser create admin@example.com 'REPLACE_WITH_STRONG_PASSWORD' --dir=/pb/pb_data
 ```
 
 Sign in at http://127.0.0.1:8090/_/ and create a user in the `users`

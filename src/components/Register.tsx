@@ -13,7 +13,9 @@ import { formatMoney, monthlyCostInBase } from '../domain/money.ts'
 import { cycleLabel } from '../domain/schedule.ts'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
 import {
+  badgeClass,
   dangerButtonClass,
+  formatDate,
   inputClass,
   primaryButtonClass,
   smallButtonClass,
@@ -25,12 +27,6 @@ import {
 } from './ui.ts'
 
 type StatusFilter = 'all' | Status
-
-const badgeClass = (status: Status): string => {
-  if (status === 'active') return 'bg-success-soft text-success'
-  if (status === 'paused') return 'bg-warning-soft text-warning'
-  return 'bg-surface-2 text-ink-2'
-}
 
 const monthlyLabel = (item: Subscription, convertedMonthly: number | null, baseCurrency: Subscription['currency']): string => {
   if (convertedMonthly !== null) return `${formatMoney(convertedMonthly, baseCurrency)} / mies.`
@@ -119,15 +115,15 @@ const Register = ({ onSelect }: RegisterProps) => {
         <p className="px-4 py-8 text-center text-sm text-ink-2">Brak pozycji w rejestrze.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className={`${tableClass} min-w-[900px]`}>
+          <table className={tableClass}>
             <thead>
               <tr>
                 <th className={thClass}>Nazwa</th>
                 <th className={`${thClass} text-right`}>Kwota</th>
-                <th className={thClass}>Cykl</th>
-                <th className={thClass}>Następna</th>
+                <th className={`${thClass} hidden md:table-cell`}>Cykl</th>
+                <th className={`${thClass} hidden sm:table-cell`}>Następna</th>
                 <th className={thClass}>Status</th>
-                <th className={thClass}>Typ</th>
+                <th className={`${thClass} hidden md:table-cell`}>Typ</th>
                 <th className={`${thClass} text-right`}>Akcje</th>
               </tr>
             </thead>
@@ -136,7 +132,7 @@ const Register = ({ onSelect }: RegisterProps) => {
                 const convertedMonthly = monthlyCostInBase(item, baseCurrency, rates)
                 return (
                   <tr key={item.id} className={tableRowClass}>
-                    <td className={`${tdClass} max-w-[300px] whitespace-normal`}>
+                    <td className={`${tdClass} max-w-[150px] whitespace-normal break-words sm:max-w-[300px]`}>
                       <button
                         type="button"
                         onClick={() => onSelect(item.id)}
@@ -158,16 +154,20 @@ const Register = ({ onSelect }: RegisterProps) => {
                       </div>
                       <div className="text-[11px] text-ink-2">{monthlyLabel(item, convertedMonthly, baseCurrency)}</div>
                     </td>
-                    <td className={`${tdClass} text-ink-2`}>{cycleLabel(item.cycle_days, item.anchor)}</td>
-                    <td className={`${tdClass} tabular-nums text-ink-2`}>{item.next_payment || '—'}</td>
+                    <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>
+                      {cycleLabel(item.cycle_days, item.anchor)}
+                    </td>
+                    <td className={`${tdClass} hidden tabular-nums text-ink-2 sm:table-cell`}>
+                      {item.next_payment ? formatDate(item.next_payment) : '—'}
+                    </td>
                     <td className={tdClass}>
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass(item.status)}`}>
                         {STATUS_LABELS[item.status]}
                       </span>
                     </td>
-                    <td className={`${tdClass} text-ink-2`}>{TYPE_LABELS[item.type]}</td>
+                    <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{TYPE_LABELS[item.type]}</td>
                     <td className={`${tdClass} text-right`}>
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
                         <button type="button" className={smallButtonClass} onClick={() => openEdit(item)}>
                           Edytuj
                         </button>

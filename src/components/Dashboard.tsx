@@ -23,6 +23,7 @@ const Dashboard = () => {
   const dataLoaded = useAppStore((state) => state.dataLoaded)
   const error = useAppStore((state) => state.error)
   const clearError = useAppStore((state) => state.clearError)
+  const retryLoad = useAppStore((state) => state.retryLoad)
   const logout = useAppStore((state) => state.logout)
   const [tab, setTab] = useState<Tab>('upcoming')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -30,6 +31,21 @@ const Dashboard = () => {
   const selectTab = (nextTab: Tab) => {
     setSelectedId(null)
     setTab(nextTab)
+  }
+  let notLoaded = <p className="py-16 text-center text-sm text-ink-2">Ładowanie danych...</p>
+  if (error) {
+    notLoaded = (
+      <div className="mx-auto max-w-md rounded-xl border border-danger-line bg-danger-soft px-4 py-6 text-center text-sm text-danger">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => void retryLoad()}
+          className="mt-3 rounded-lg bg-accent px-4 py-2 font-semibold text-on-fill transition hover:bg-accent-hover"
+        >
+          Ponów
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -55,7 +71,7 @@ const Dashboard = () => {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        {error ? (
+        {error && dataLoaded ? (
           <div className="flex items-start justify-between gap-3 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">
             <p>{error}</p>
             <button type="button" onClick={clearError} className="font-semibold" aria-label="Zamknij komunikat błędu">
@@ -64,7 +80,7 @@ const Dashboard = () => {
           </div>
         ) : null}
         {!dataLoaded ? (
-          <p className="py-16 text-center text-sm text-ink-2">Ładowanie danych...</p>
+          notLoaded
         ) : (
           <>
             <nav

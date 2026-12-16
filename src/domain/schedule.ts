@@ -3,8 +3,29 @@ import type { Subscription } from './types.ts'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const parseIsoDate = (value: string): Date => {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day))
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) throw new Error(`Niepoprawna data: „${value}”.`)
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(`Niepoprawna data: „${value}”.`)
+  }
+  return date
+}
+
+export const isValidIsoDate = (value: string): boolean => {
+  try {
+    parseIsoDate(value)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const formatIsoDate = (date: Date): string => date.toISOString().slice(0, 10)
@@ -12,6 +33,12 @@ const formatIsoDate = (date: Date): string => date.toISOString().slice(0, 10)
 const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
 
 const addDays = (date: Date, days: number): Date => new Date(date.getTime() + days * DAY_MS)
+
+const addYearsClamped = (date: Date, years: number): Date => {
+  const year = date.getUTCFullYear() + years
+  const month = date.getUTCMonth() + 1
+  return new Date(Date.UTC(year, month - 1, Math.min(date.getUTCDate(), daysInMonth(year, month))))
+}
 
 const nextDayOfMonth = (date: Date, day: number): Date => {
   let year = date.getUTCFullYear()
@@ -114,6 +141,33 @@ export const isValidAnchor = (anchor: string): boolean => {
   }
 }
 
+export const effectiveCycleDays = (cycleDays: number, anchor: string): number => {
+  if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
+    throw new Error(`Niepoprawny cykl płatności: ${cycleDays}.`)
+  }
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'plusDays') return spec.days
+  if (spec.kind === 'dayOfMonth') return 30
+  if (spec.kind === 'quarterEnd') return 90
+  return cycleDays
+}
+
+export const isDateAlignedWithAnchor = (isoDate: string, anchor: string): boolean => {
+  if (!isValidIsoDate(isoDate)) return false
+  const date = parseIsoDate(isoDate)
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'dayOfMonth') {
+    const year = date.getUTCFullYear()
+    const month = date.getUTCMonth() + 1
+    return date.getUTCDate() === Math.min(spec.day, daysInMonth(year, month))
+  }
+  if (spec.kind === 'quarterEnd') {
+    const month = date.getUTCMonth() + 1
+    return month % 3 === 0 && date.getUTCDate() === daysInMonth(date.getUTCFullYear(), month)
+  }
+  return true
+}
+
 export const advanceDate = (isoDate: string, cycleDays: number, anchor: string): string => {
   if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
     throw new Error(`Niepoprawny cykl płatności: ${cycleDays}.`)
@@ -123,6 +177,7 @@ export const advanceDate = (isoDate: string, cycleDays: number, anchor: string):
   if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, spec.days))
   if (spec.kind === 'dayOfMonth') return formatIsoDate(nextDayOfMonth(date, spec.day))
   if (spec.kind === 'quarterEnd') return formatIsoDate(nextQuarterEnd(date))
+  if (cycleDays === 365) return formatIsoDate(addYearsClamped(date, 1))
   return formatIsoDate(addDays(date, cycleDays))
 }
 
@@ -135,7 +190,25 @@ export const previousDate = (isoDate: string, cycleDays: number, anchor: string)
   if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, -spec.days))
   if (spec.kind === 'dayOfMonth') return formatIsoDate(previousDayOfMonth(date, spec.day))
   if (spec.kind === 'quarterEnd') return formatIsoDate(previousQuarterEnd(date))
+  if (cycleDays === 365) return formatIsoDate(addYearsClamped(date, -1))
   return formatIsoDate(addDays(date, -cycleDays))
+}
+
+export const nextPaymentAfterPaid = (
+  isoDate: string,
+  cycleDays: number,
+  anchor: string,
+  todayIso: string,
+): { nextPayment: string; skipped: number } => {
+  parseIsoDate(todayIso)
+  let nextPayment = advanceDate(isoDate, cycleDays, anchor)
+  let skipped = 0
+  while (daysUntil(nextPayment, todayIso) <= 0) {
+    nextPayment = advanceDate(nextPayment, cycleDays, anchor)
+    skipped += 1
+    if (skipped > 10000) throw new Error('Nie można wyznaczyć kolejnego terminu płatności.')
+  }
+  return { nextPayment, skipped }
 }
 
 export type PaymentOccurrence = {
@@ -186,11 +259,11 @@ export const relativePaymentLabel = (days: number): string => {
 }
 
 export const cycleLabel = (cycleDays: number, anchor: string): string => {
-  const cycle = cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
   const spec = parseAnchor(anchor)
-  if (spec.kind === 'cycle') return cycle
-  if (spec.kind === 'plusDays' && spec.days === cycleDays) return cycle
-  return `${cycle}, kotwica: ${anchorLabel(anchor)}`
+  if (spec.kind === 'plusDays') return `co ${spec.days} dni`
+  if (spec.kind === 'dayOfMonth') return 'co miesiąc'
+  if (spec.kind === 'quarterEnd') return 'co kwartał'
+  return cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
 }
 
 export const sortUpcoming = (subscriptions: Subscription[]): Subscription[] =>

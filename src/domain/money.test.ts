@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  activeAnnualTotal,
   activeMonthlyTotal,
+  annualCostInBase,
   convertToBase,
   missingRateCurrencies,
   monthlyCostInBase,
@@ -53,6 +55,19 @@ test('monthly cost converts amount to base currency and normalises cycle to 30 d
   assert.equal(monthlyCostInBase(subscription({ amount: 120, currency: 'EUR', cycle_days: 365 }), 'EUR', rates), (120 / 365) * 30)
 })
 
+test('monthly and annual cost follow the effective anchor cycle', () => {
+  assert.equal(
+    monthlyCostInBase(subscription({ amount: 100, cycle_days: 30, anchor: '+14 dni' }), 'EUR', rates),
+    (100 / 14) * 30,
+  )
+  assert.equal(
+    monthlyCostInBase(subscription({ amount: 100, cycle_days: 30, anchor: 'koniec kwartału' }), 'EUR', rates),
+    (100 / 90) * 30,
+  )
+  assert.equal(annualCostInBase(subscription({ amount: 365, cycle_days: 365 }), 'EUR', rates), 365)
+  assert.equal(annualCostInBase(subscription({ amount: 100, cycle_days: 30, anchor: '+14 dni' }), 'EUR', rates), (100 / 14) * 365)
+})
+
 test('active total skips inactive items and reports missing rates', () => {
   const items = [
     subscription({ id: 'a', amount: 30, currency: 'EUR', cycle_days: 30 }),
@@ -61,6 +76,7 @@ test('active total skips inactive items and reports missing rates', () => {
     subscription({ id: 'd', amount: 60, currency: 'USD', cycle_days: 30 }),
   ]
   assert.equal(activeMonthlyTotal(items, 'EUR', rates), 30 + 2.5 + 54)
+  assert.equal(activeAnnualTotal(items, 'EUR', rates), ((30 + 2.5 + 54) / 30) * 365)
   assert.deepEqual(missingRateCurrencies(items, 'EUR', rates.filter((item) => item.code !== 'PLN')), ['PLN'])
   const withCustom = [...items, subscription({ id: 'e', currency: 'CZK', status: 'active' })]
   assert.deepEqual(missingRateCurrencies(withCustom, 'EUR', rates), ['CZK'])
@@ -116,4 +132,16 @@ test('rates are rounded to four decimal places', () => {
     { code: 'CZK', rate_to_base: 0.1333 },
     { code: 'EUR', rate_to_base: 4 },
   ])
+  assert.throws(
+    () =>
+      rebaseRates(
+        [
+          { id: '1', user: 'u', code: 'USD', rate_to_base: 1 },
+          { id: '2', user: 'u', code: 'VND', rate_to_base: 0.00004 },
+        ],
+        'EUR',
+        'USD',
+      ),
+    /zaokrągla się do zera/,
+  )
 })

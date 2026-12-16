@@ -51,6 +51,7 @@ export type CurrencyRate = {
 export type Payment = {
   id: string
   user: string
+  subscription: string
   name: string
   amount: number
   currency: Currency

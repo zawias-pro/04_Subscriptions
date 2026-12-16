@@ -7,7 +7,7 @@ services:
       dockerfile: installation/pocketbase/Containerfile
     restart: unless-stopped
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     volumes:
       - ./pb_data:/pb/pb_data:Z
       - ./pb_migrations:/pb/pb_migrations:Z
@@ -24,7 +24,7 @@ services:
       pocketbase:
         condition: service_healthy
     ports:
-      - "5178:5178"
+      - "127.0.0.1:5178:5178"
     environment:
       VITE_POCKETBASE_URL: http://localhost:8090
     volumes:

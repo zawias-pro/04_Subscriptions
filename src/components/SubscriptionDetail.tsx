@@ -1,13 +1,7 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import {
-  DEFAULT_BASE_CURRENCY,
-  STATUS_LABELS,
-  TYPE_LABELS,
-  type Status,
-  type Subscription,
-} from '../domain/types.ts'
+import { DEFAULT_BASE_CURRENCY, STATUS_LABELS, TYPE_LABELS, type Subscription } from '../domain/types.ts'
 import { convertToBase, formatMoney, monthlyCostInBase } from '../domain/money.ts'
 import {
   anchorLabel,
@@ -19,7 +13,9 @@ import {
 } from '../domain/schedule.ts'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
 import {
+  badgeClass,
   cardClass,
+  formatDate,
   primaryButtonClass,
   secondaryButtonClass,
   smallButtonClass,
@@ -29,17 +25,6 @@ import {
   tdClass,
   thClass,
 } from './ui.ts'
-
-const formatDate = (iso: string): string =>
-  new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${iso}T00:00:00Z`),
-  )
-
-const badgeClass = (status: Status): string => {
-  if (status === 'active') return 'bg-success-soft text-success'
-  if (status === 'paused') return 'bg-warning-soft text-warning'
-  return 'bg-surface-2 text-ink-2'
-}
 
 const occurrenceLabel = (offset: number): string => {
   if (offset === 0) return 'Następna'
@@ -59,6 +44,7 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [actionMessage, setActionMessage] = useState<string | null>(null)
   const today = todayIsoDate()
 
   const convertedMonthly = monthlyCostInBase(subscription, baseCurrency, rates)
@@ -77,9 +63,12 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
     )
     if (!confirmed) return
     setActionError(null)
+    setActionMessage(null)
     setBusy(true)
     try {
-      await markPaid(subscription.id)
+      const result = await markPaid(subscription.id)
+      const skipped = result.skipped > 0 ? ` Pominięto ${result.skipped} zaległych terminów.` : ''
+      setActionMessage(`Zapisano płatność.${skipped} Następna: ${formatDate(result.nextPayment)}.`)
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {
@@ -107,6 +96,11 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
 
       {actionError ? (
         <p className="rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">{actionError}</p>
+      ) : null}
+      {actionMessage ? (
+        <p className="rounded-xl border border-success-line bg-success-soft px-4 py-3 text-sm text-success">
+          {actionMessage}
+        </p>
       ) : null}
 
       <section className={cardClass}>
@@ -189,12 +183,12 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className={`${tableClass} min-w-[480px]`}>
+            <table className={tableClass}>
               <thead>
                 <tr>
                   <th className={thClass}>Wystąpienie</th>
                   <th className={thClass}>Data</th>
-                  <th className={thClass}>Dzień tygodnia</th>
+                  <th className={`${thClass} hidden sm:table-cell`}>Dzień tygodnia</th>
                   <th className={`${thClass} text-right`}>Kwota</th>
                 </tr>
               </thead>
@@ -208,7 +202,7 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
                       {occurrenceLabel(item.offset)}
                     </td>
                     <td className={`${tdClass} tabular-nums`}>{formatDate(item.date)}</td>
-                    <td className={`${tdClass} text-ink-2`}>
+                    <td className={`${tdClass} hidden text-ink-2 sm:table-cell`}>
                       {new Intl.DateTimeFormat('pl-PL', { weekday: 'short', timeZone: 'UTC' }).format(
                         new Date(`${item.date}T00:00:00Z`),
                       )}

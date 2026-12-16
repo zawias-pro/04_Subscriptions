@@ -29,6 +29,7 @@ export type RateRecord = RecordModel & {
 
 export type PaymentRecord = RecordModel & {
   user: string
+  subscription?: string
   name: string
   amount: number
   currency: Currency
@@ -69,6 +70,7 @@ export const toCurrencyRate = (record: RateRecord): CurrencyRate => ({
 export const toPayment = (record: PaymentRecord): Payment => ({
   id: record.id,
   user: record.user,
+  subscription: record.subscription ?? '',
   name: record.name,
   amount: record.amount,
   currency: record.currency,

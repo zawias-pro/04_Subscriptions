@@ -2,12 +2,7 @@ import { useAppStore } from '../store/appStore.ts'
 import { DEFAULT_BASE_CURRENCY, type Payment } from '../domain/types.ts'
 import { convertToBase, formatMoney } from '../domain/money.ts'
 import { subtractDays, todayIsoDate } from '../domain/schedule.ts'
-import { tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
-
-const formatDate = (iso: string): string =>
-  new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${iso}T00:00:00Z`),
-  )
+import { formatDate, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
 const PastPayments = () => {
   const payments = useAppStore((state) => state.payments)
@@ -32,7 +27,7 @@ const PastPayments = () => {
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className={`${tableClass} min-w-[560px]`}>
+          <table className={tableClass}>
             <thead>
               <tr>
                 <th className={thClass}>Opłacono</th>
@@ -51,7 +46,7 @@ const PastPayments = () => {
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
                     </td>
-                    <td className={`${tdClass} font-medium`}>{item.name}</td>
+                    <td className={`${tdClass} whitespace-normal break-words font-medium`}>{item.name}</td>
                     <td className={`${tdClass} text-right tabular-nums`}>
                       <div className="font-medium">{formatMoney(item.amount, item.currency)}</div>
                       {item.currency !== baseCurrency ? (

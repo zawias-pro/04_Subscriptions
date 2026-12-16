@@ -6,7 +6,15 @@ import { Modal } from './Modal.tsx'
 import { fieldErrorClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './ui.ts'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import { formatAnchor, parseAnchor, type AnchorSpec } from '../domain/schedule.ts'
+import {
+  anchorLabel,
+  effectiveCycleDays,
+  formatAnchor,
+  isDateAlignedWithAnchor,
+  isValidIsoDate,
+  parseAnchor,
+  type AnchorSpec,
+} from '../domain/schedule.ts'
 import {
   DEFAULT_BASE_CURRENCY,
   PRESET_CURRENCIES,
@@ -23,12 +31,13 @@ const ANCHOR_KINDS = ['cycle', 'plusDays', 'dayOfMonth', 'quarterEnd'] as const
 const subscriptionFormSchema = z
   .object({
     name: z.string().trim().min(1, 'Nazwa jest wymagana').max(200, 'Maksymalnie 200 znaków'),
-    amount: z.number({ error: 'Podaj kwotę' }).finite('Podaj kwotę').positive('Kwota musi być większa od 0'),
+    amount: z.number({ error: 'Podaj kwotę' }).finite('Podaj kwotę').min(0.01, 'Kwota musi być co najmniej 0,01'),
     currency: z.string().regex(/^[A-Z]{3}$/, 'Wybierz walutę'),
     cycle_days: z
       .number({ error: 'Podaj cykl' })
       .int('Cykl musi być liczbą całkowitą')
-      .min(1, 'Cykl musi być większy od 0'),
+      .min(1, 'Cykl musi być większy od 0')
+      .max(3660, 'Maksymalnie 3660'),
     anchorKind: z.enum(ANCHOR_KINDS),
     anchorValue: z
       .number({ error: 'Podaj liczbę' })
@@ -37,16 +46,27 @@ const subscriptionFormSchema = z
       .max(3660, 'Maksymalnie 3660'),
     next_payment: z
       .string()
-      .refine((value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value), 'Podaj poprawną datę'),
+      .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę'),
     status: z.enum(STATUSES),
     type: z.enum(SUBSCRIPTION_TYPES),
-    lead_days: z.number({ error: 'Podaj liczbę dni' }).int('Podaj liczbę całkowitą').min(0, 'Minimum 0'),
+    lead_days: z.number({ error: 'Podaj liczbę dni' }).int('Podaj liczbę całkowitą').min(0, 'Minimum 0').max(3660, 'Maksymalnie 3660'),
     estimated: z.boolean(),
     notes: z.string().max(2000, 'Maksymalnie 2000 znaków'),
   })
   .superRefine((values, ctx) => {
-    if (values.anchorKind === 'dayOfMonth' && values.anchorValue > 31) {
+    const dayValid = values.anchorKind !== 'dayOfMonth' || values.anchorValue <= 31
+    if (!dayValid) {
       ctx.addIssue({ code: 'custom', path: ['anchorValue'], message: 'Dzień miesiąca musi być od 1 do 31.' })
+      return
+    }
+    if (values.next_payment === '' || !Number.isInteger(values.anchorValue) || values.anchorValue < 1) return
+    const anchor = formatAnchor(toAnchorSpec(values.anchorKind, values.anchorValue))
+    if (!isDateAlignedWithAnchor(values.next_payment, anchor)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['next_payment'],
+        message: `Data musi być zgodna z kotwicą: ${anchorLabel(anchor)}.`,
+      })
     }
   })
 
@@ -135,10 +155,12 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
     const { anchorKind: kind, anchorValue, ...fields } = values
+    const anchor = formatAnchor(toAnchorSpec(kind, anchorValue))
     const input: SubscriptionInput = {
       ...fields,
+      cycle_days: effectiveCycleDays(fields.cycle_days, anchor),
       name: fields.name.trim(),
-      anchor: formatAnchor(toAnchorSpec(kind, anchorValue)),
+      anchor,
       notes: fields.notes.trim(),
     }
     try {
@@ -150,7 +172,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   })
 
   return (
-    <Modal title={subscription ? 'Edytuj pozycję' : 'Nowa pozycja'} onClose={onClose}>
+    <Modal title={subscription ? 'Edytuj pozycję' : 'Nowa pozycja'} onClose={onClose} closeDisabled={isSubmitting}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="sub-name" className={labelClass}>
@@ -205,6 +227,9 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
               {...register('cycle_days', { valueAsNumber: true })}
             />
             {errors.cycle_days ? <p className={fieldErrorClass}>{errors.cycle_days.message}</p> : null}
+            {anchorKind !== 'cycle' ? (
+              <p className="mt-1 text-xs text-ink-2">Dla wybranej kotwicy efektywny cykl wynika z kotwicy.</p>
+            ) : null}
           </div>
           <div>
             <label htmlFor="sub-next" className={labelClass}>
@@ -314,7 +339,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className={secondaryButtonClass} onClick={onClose}>
+          <button type="button" className={secondaryButtonClass} onClick={onClose} disabled={isSubmitting}>
             Anuluj
           </button>
           <button type="submit" className={primaryButtonClass} disabled={isSubmitting}>

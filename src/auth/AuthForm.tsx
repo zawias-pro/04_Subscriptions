@@ -20,6 +20,7 @@ type LoginValues = z.infer<typeof loginSchema>
 
 const AuthForm = () => {
   const login = useAppStore((state) => state.login)
+  const storeError = useAppStore((state) => state.error)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const {
     register,
@@ -73,9 +74,9 @@ const AuthForm = () => {
             />
             {errors.password ? <p className={fieldErrorClass}>{errors.password.message}</p> : null}
           </div>
-          {submitError ? (
+          {submitError || storeError ? (
             <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
-              {submitError}
+              {submitError ?? storeError}
             </p>
           ) : null}
           <button type="submit" className={`${primaryButtonClass} w-full`} disabled={isSubmitting}>
