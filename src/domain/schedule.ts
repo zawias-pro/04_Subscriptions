@@ -39,29 +39,49 @@ const nextQuarterEnd = (date: Date): Date => {
 
 const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
 
-export const isValidAnchor = (anchor: string): boolean => {
+type AnchorSpec =
+  | { kind: 'cycle' }
+  | { kind: 'plusDays'; days: number }
+  | { kind: 'dayOfMonth'; day: number }
+  | { kind: 'quarterEnd' }
+
+const parseAnchor = (anchor: string): AnchorSpec => {
   const value = normalizeAnchor(anchor)
-  if (value === '') return true
-  if (/^\+\s*\d+\s*dni$/.test(value)) return true
-  if (/^koniec kwarta(łu|lu)$/.test(value)) return true
+  if (value === '') return { kind: 'cycle' }
+  const plusMatch = value.match(/^\+\s*(\d+)\s*dni$/)
+  if (plusMatch) {
+    const days = Number(plusMatch[1])
+    if (!Number.isInteger(days) || days <= 0) throw new Error(`Niepoprawna kotwica daty: „${anchor}”.`)
+    return { kind: 'plusDays', days }
+  }
   const dayMatch = value.match(/^(?:dzień|dzien)\s+(\d+)$/)
-  if (!dayMatch) return false
-  const day = Number(dayMatch[1])
-  return day >= 1 && day <= 31
+  if (dayMatch) {
+    const day = Number(dayMatch[1])
+    if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(`Niepoprawna kotwica daty: „${anchor}”.`)
+    return { kind: 'dayOfMonth', day }
+  }
+  if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: 'quarterEnd' }
+  throw new Error(`Nieznana kotwica daty: „${anchor}”.`)
+}
+
+export const isValidAnchor = (anchor: string): boolean => {
+  try {
+    parseAnchor(anchor)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export const advanceDate = (isoDate: string, cycleDays: number, anchor: string): string => {
+  if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
+    throw new Error(`Niepoprawny cykl płatności: ${cycleDays}.`)
+  }
   const date = parseIsoDate(isoDate)
-  const value = normalizeAnchor(anchor)
-
-  const plusMatch = value.match(/^\+\s*(\d+)\s*dni$/)
-  if (plusMatch) return formatIsoDate(addDays(date, Number(plusMatch[1])))
-
-  const dayMatch = value.match(/^(?:dzień|dzien)\s+(\d+)$/)
-  if (dayMatch) return formatIsoDate(nextDayOfMonth(date, Number(dayMatch[1])))
-
-  if (value.startsWith('koniec kwarta')) return formatIsoDate(nextQuarterEnd(date))
-
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, spec.days))
+  if (spec.kind === 'dayOfMonth') return formatIsoDate(nextDayOfMonth(date, spec.day))
+  if (spec.kind === 'quarterEnd') return formatIsoDate(nextQuarterEnd(date))
   return formatIsoDate(addDays(date, cycleDays))
 }
 

@@ -34,7 +34,16 @@ test('anchor validation rejects unknown text', () => {
   assert.equal(isValidAnchor('koniec kwartału'), true)
   assert.equal(isValidAnchor('koniec kwartalu'), true)
   assert.equal(isValidAnchor('dzień 32'), false)
+  assert.equal(isValidAnchor('+0 dni'), false)
   assert.equal(isValidAnchor('co miesiąc'), false)
+})
+
+test('unknown or invalid anchors throw instead of falling back to the cycle', () => {
+  assert.throws(() => advanceDate('2026-12-16', 30, 'co miesiąc'), /Nieznana kotwica daty/)
+  assert.throws(() => advanceDate('2026-12-16', 30, 'koniec kwartaXYZ'), /Nieznana kotwica daty/)
+  assert.throws(() => advanceDate('2026-12-16', 30, 'dzień 32'), /Niepoprawna kotwica daty/)
+  assert.throws(() => advanceDate('2026-12-16', 30, '+0 dni'), /Niepoprawna kotwica daty/)
+  assert.throws(() => advanceDate('2026-12-16', 0, ''), /Niepoprawny cykl płatności/)
 })
 
 test('relative payment labels describe days and overdue dates', () => {
