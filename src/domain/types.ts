@@ -48,4 +48,14 @@ export type CurrencyRate = {
   rate_to_base: number
 }
 
+export type Payment = {
+  id: string
+  user: string
+  name: string
+  amount: number
+  currency: Currency
+  paid_on: string
+  scheduled_for: string
+}
+
 export type SubscriptionInput = Omit<Subscription, 'id' | 'user'>

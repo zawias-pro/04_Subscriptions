@@ -1,8 +1,10 @@
 # 04_Subscriptions
 
-Online-only PWA for a subscription register, upcoming payments and manually
-entered exchange rates. React and Vite frontend, PocketBase backend with
-per-user API rules and SQLite data in `pb_data`.
+Online-only PWA for a subscription register, upcoming and past payments and
+manually entered exchange rates. The app is split into tabs for upcoming
+payments, past payments from the last 30 days, the register and rates. React and
+Vite frontend, PocketBase backend with per-user API rules and SQLite data in
+`pb_data`.
 
 Preset currencies are PLN, EUR and USD, and every account can add custom
 three-letter currency codes (for example CZK) with a manual rate. Every account
@@ -52,6 +54,6 @@ in the Zepec Ansible repository and runs `installation/compose.yml`.
 
 ## Out of scope for the PoC
 
-Push reminders, background jobs, change history, automatic NBP rates, offline
-editing, data backups. The UI is served live from PocketBase; the service worker
-caches only the application shell.
+Push reminders, background jobs, an audit log of subscription edits, automatic
+NBP rates, offline editing, data backups. The UI is served live from PocketBase;
+the service worker caches only the application shell.

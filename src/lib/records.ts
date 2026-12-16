@@ -1,5 +1,5 @@
 import type { RecordModel } from 'pocketbase'
-import type { Currency, CurrencyRate, Status, Subscription, SubscriptionType } from '../domain/types.ts'
+import type { Currency, CurrencyRate, Payment, Status, Subscription, SubscriptionType } from '../domain/types.ts'
 
 export type AuthUser = RecordModel & {
   email?: string
@@ -25,6 +25,15 @@ export type RateRecord = RecordModel & {
   user: string
   code: Currency
   rate_to_base: number
+}
+
+export type PaymentRecord = RecordModel & {
+  user: string
+  name: string
+  amount: number
+  currency: Currency
+  paid_on: string
+  scheduled_for: string
 }
 
 export const pbDateToIso = (value: string | undefined): string => {
@@ -55,6 +64,16 @@ export const toCurrencyRate = (record: RateRecord): CurrencyRate => ({
   user: record.user,
   code: record.code,
   rate_to_base: record.rate_to_base,
+})
+
+export const toPayment = (record: PaymentRecord): Payment => ({
+  id: record.id,
+  user: record.user,
+  name: record.name,
+  amount: record.amount,
+  currency: record.currency,
+  paid_on: pbDateToIso(record.paid_on),
+  scheduled_for: pbDateToIso(record.scheduled_for),
 })
 
 export const errorMessage = (error: unknown): string => {

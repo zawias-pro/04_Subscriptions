@@ -1,6 +1,14 @@
 import { create } from 'zustand'
-import { DEFAULT_BASE_CURRENCY, isCurrencyCode, type Currency, type CurrencyRate, type Subscription, type SubscriptionInput } from '../domain/types.ts'
-import { advanceDate } from '../domain/schedule.ts'
+import {
+  DEFAULT_BASE_CURRENCY,
+  isCurrencyCode,
+  type Currency,
+  type CurrencyRate,
+  type Payment,
+  type Subscription,
+  type SubscriptionInput,
+} from '../domain/types.ts'
+import { advanceDate, todayIsoDate } from '../domain/schedule.ts'
 import { rebaseRates } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
@@ -8,8 +16,10 @@ import {
   errorStatus,
   isoDateToPb,
   toCurrencyRate,
+  toPayment,
   toSubscription,
   type AuthUser,
+  type PaymentRecord,
   type RateRecord,
   type SubscriptionRecord,
 } from '../lib/records.ts'
@@ -19,6 +29,7 @@ type AppState = {
   isAuthChecked: boolean
   subscriptions: Subscription[]
   rates: CurrencyRate[]
+  payments: Payment[]
   dataLoaded: boolean
   error: string | null
   initialize: () => Promise<void>
@@ -60,6 +71,7 @@ const useAppStore = create<AppState>((set, get) => ({
   isAuthChecked: false,
   subscriptions: [],
   rates: [],
+  payments: [],
   dataLoaded: false,
   error: null,
 
@@ -98,21 +110,23 @@ const useAppStore = create<AppState>((set, get) => ({
 
   logout: () => {
     pb.authStore.clear()
-    set({ authUser: null, subscriptions: [], rates: [], dataLoaded: false, error: null })
+    set({ authUser: null, subscriptions: [], rates: [], payments: [], dataLoaded: false, error: null })
   },
 
   loadData: async () => {
     const current = get().authUser ?? (pb.authStore.record as AuthUser | null)
     if (!current) throw new Error('Brak zalogowanego użytkownika.')
     const user = await normalizeBaseCurrency(current)
-    const [subscriptionRecords, rateRecords] = await Promise.all([
+    const [subscriptionRecords, rateRecords, paymentRecords] = await Promise.all([
       pb.collection('subscriptions').getFullList<SubscriptionRecord>({ sort: 'name' }),
       pb.collection('currency_rates').getFullList<RateRecord>({ sort: 'code' }),
+      pb.collection('payments').getFullList<PaymentRecord>({ sort: '-paid_on' }),
     ])
     set({
       authUser: user,
       subscriptions: subscriptionRecords.map(toSubscription),
       rates: rateRecords.map(toCurrencyRate),
+      payments: paymentRecords.map(toPayment),
       dataLoaded: true,
       error: null,
     })
@@ -186,10 +200,20 @@ const useAppStore = create<AppState>((set, get) => ({
   },
 
   markPaid: async (id) => {
+    const user = get().authUser
     const item = get().subscriptions.find((subscription) => subscription.id === id)
+    if (!user) throw new Error('Brak zalogowanego użytkownika.')
     if (!item) throw new Error('Nie znaleziono pozycji.')
     if (!item.next_payment) throw new Error('Pozycja nie ma daty następnej płatności.')
     const next = advanceDate(item.next_payment, item.cycle_days, item.anchor)
+    await pb.collection('payments').create({
+      user: user.id,
+      name: item.name,
+      amount: item.amount,
+      currency: item.currency,
+      paid_on: isoDateToPb(todayIsoDate()),
+      scheduled_for: isoDateToPb(item.next_payment),
+    })
     await pb.collection('subscriptions').update(id, { next_payment: isoDateToPb(next) })
     await get().loadData()
   },

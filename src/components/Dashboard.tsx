@@ -4,10 +4,20 @@ import { errorMessage } from '../lib/records.ts'
 import { DEFAULT_BASE_CURRENCY, PRESET_CURRENCIES, type Currency } from '../domain/types.ts'
 import { SummaryCards } from './SummaryCards.tsx'
 import { UpcomingPayments } from './UpcomingPayments.tsx'
+import { PastPayments } from './PastPayments.tsx'
 import { Register } from './Register.tsx'
 import { RatesPanel } from './RatesPanel.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 import { inputClass } from './ui.ts'
+
+type Tab = 'upcoming' | 'past' | 'register' | 'rates'
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'upcoming', label: 'Nadchodzące' },
+  { id: 'past', label: 'Przeszłe' },
+  { id: 'register', label: 'Rejestr' },
+  { id: 'rates', label: 'Kursy walut' },
+]
 
 const Dashboard = () => {
   const authUser = useAppStore((state) => state.authUser)
@@ -18,6 +28,7 @@ const Dashboard = () => {
   const reportError = useAppStore((state) => state.reportError)
   const setBaseCurrency = useAppStore((state) => state.setBaseCurrency)
   const logout = useAppStore((state) => state.logout)
+  const [tab, setTab] = useState<Tab>('upcoming')
   const [isChangingBase, setIsChangingBase] = useState(false)
   const baseCurrency = authUser?.base_currency ?? DEFAULT_BASE_CURRENCY
   const currencyOptions = Array.from(new Set([...PRESET_CURRENCIES, ...rates.map((rate) => rate.code), baseCurrency]))
@@ -27,7 +38,7 @@ const Dashboard = () => {
     if (rates.length > 0) {
       const known = rates.some((rate) => rate.code === currency)
       if (!known) {
-        reportError(`Najpierw ustaw kurs dla ${currency} w panelu Kursy walut, potem zmień walutę bazową.`)
+        reportError(`Najpierw ustaw kurs dla ${currency} w zakładce Kursy walut, potem zmień walutę bazową.`)
         return
       }
       const confirmed = window.confirm(
@@ -85,7 +96,7 @@ const Dashboard = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
         {error ? (
           <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
             <p>{error}</p>
@@ -98,16 +109,36 @@ const Dashboard = () => {
           <p className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">Ładowanie danych...</p>
         ) : (
           <>
-            <SummaryCards />
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="space-y-6">
+            <nav
+              aria-label="Sekcje aplikacji"
+              className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              {TABS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={tab === item.id ? 'page' : undefined}
+                  onClick={() => setTab(item.id)}
+                  className={
+                    tab === item.id
+                      ? 'shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm sm:px-4'
+                      : 'shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:px-4'
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+
+            {tab === 'upcoming' ? (
+              <div className="space-y-5">
+                <SummaryCards />
                 <UpcomingPayments />
-                <Register />
               </div>
-              <aside>
-                <RatesPanel />
-              </aside>
-            </div>
+            ) : null}
+            {tab === 'past' ? <PastPayments /> : null}
+            {tab === 'register' ? <Register /> : null}
+            {tab === 'rates' ? <RatesPanel /> : null}
           </>
         )}
       </main>

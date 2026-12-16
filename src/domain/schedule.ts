@@ -75,6 +75,9 @@ export const todayIsoDate = (now: Date = new Date()): string => {
 export const daysUntil = (isoDate: string, todayIso: string): number =>
   Math.round((parseIsoDate(isoDate).getTime() - parseIsoDate(todayIso).getTime()) / DAY_MS)
 
+export const subtractDays = (isoDate: string, days: number): string =>
+  formatIsoDate(addDays(parseIsoDate(isoDate), -days))
+
 export const relativePaymentLabel = (days: number): string => {
   if (days === 0) return 'dziś'
   if (days === 1) return 'jutro'

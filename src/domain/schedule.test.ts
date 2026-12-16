@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advanceDate, cycleLabel, daysUntil, isValidAnchor, relativePaymentLabel } from './schedule.ts'
+import { advanceDate, cycleLabel, daysUntil, isValidAnchor, relativePaymentLabel, subtractDays } from './schedule.ts'
 
 test('empty anchor adds the cycle length', () => {
   assert.equal(advanceDate('2026-01-31', 30, ''), '2026-03-02')
@@ -39,6 +39,7 @@ test('anchor validation rejects unknown text', () => {
 
 test('relative payment labels describe days and overdue dates', () => {
   assert.equal(daysUntil('2026-12-20', '2026-12-16'), 4)
+  assert.equal(subtractDays('2026-12-16', 30), '2026-11-16')
   assert.equal(relativePaymentLabel(-2), '2 dni po terminie')
   assert.equal(relativePaymentLabel(0), 'dziś')
   assert.equal(relativePaymentLabel(1), 'jutro')
