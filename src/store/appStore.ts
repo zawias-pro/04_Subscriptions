@@ -59,7 +59,12 @@ const toPayload = (input: SubscriptionInput) => ({
 })
 
 const normalizeBaseCurrency = async (user: AuthUser): Promise<AuthUser> => {
-  if (user.base_currency && isCurrencyCode(user.base_currency)) return user
+  if (user.base_currency) {
+    if (!isCurrencyCode(user.base_currency)) {
+      throw new Error(`Niepoprawna waluta bazowa konta: „${user.base_currency}”.`)
+    }
+    return user
+  }
   await pb.collection('users').update(user.id, { base_currency: DEFAULT_BASE_CURRENCY })
   await pb.collection('users').authRefresh()
   return pb.authStore.record as AuthUser
