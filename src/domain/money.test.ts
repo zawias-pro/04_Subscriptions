@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor, rebaseRates } from './money.ts'
+import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor, rebaseRates, roundRate } from './money.ts'
 import type { CurrencyRate, Subscription } from './types.ts'
 
 const rates: CurrencyRate[] = [
@@ -76,4 +76,21 @@ test('changing the base currency rebases rates instead of clearing them', () => 
 test('rebase refuses when the new base has no rate and rates exist', () => {
   assert.equal(rebaseRates(rates.filter((item) => item.code !== 'PLN'), 'EUR', 'PLN'), null)
   assert.deepEqual(rebaseRates([], 'EUR', 'PLN'), [])
+})
+
+test('rates are rounded to four decimal places', () => {
+  assert.equal(roundRate(0.123456), 0.1235)
+  assert.equal(roundRate(4.01701), 4.017)
+  const rebased = rebaseRates(
+    [
+      { id: '1', user: 'u', code: 'PLN', rate_to_base: 0.25 },
+      { id: '2', user: 'u', code: 'CZK', rate_to_base: 0.03333 },
+    ],
+    'EUR',
+    'PLN',
+  )
+  assert.deepEqual(rebased, [
+    { code: 'CZK', rate_to_base: 0.1333 },
+    { code: 'EUR', rate_to_base: 4 },
+  ])
 })

@@ -12,7 +12,17 @@ import {
 import { formatMoney, monthlyCostInBase } from '../domain/money.ts'
 import { cycleLabel } from '../domain/schedule.ts'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
-import { cardClass, dangerButtonClass, inputClass, primaryButtonClass, smallButtonClass } from './ui.ts'
+import {
+  dangerButtonClass,
+  inputClass,
+  primaryButtonClass,
+  smallButtonClass,
+  tableCardClass,
+  tableClass,
+  tableRowClass,
+  tdClass,
+  thClass,
+} from './ui.ts'
 
 type StatusFilter = 'all' | Status
 
@@ -68,13 +78,13 @@ const Register = () => {
   }
 
   return (
-    <section className={cardClass}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-ink">Rejestr</h2>
-          <p className="text-xs text-ink-2">
+    <section className={tableCardClass}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-semibold text-ink">Rejestr</h2>
+          <span className="text-xs text-ink-2">
             {filtered.length} z {subscriptions.length} pozycji
-          </p>
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor="status-filter" className="sr-only">
@@ -82,7 +92,7 @@ const Register = () => {
           </label>
           <select
             id="status-filter"
-            className={`${inputClass} w-auto`}
+            className={`${inputClass} w-auto py-1.5 text-xs`}
             value={filter}
             onChange={(event) => setFilter(event.target.value as StatusFilter)}
           >
@@ -93,71 +103,79 @@ const Register = () => {
               </option>
             ))}
           </select>
-          <button type="button" className={primaryButtonClass} onClick={openNew}>
+          <button type="button" className={`${primaryButtonClass} px-3 py-1.5 text-xs`} onClick={openNew}>
             Dodaj pozycję
           </button>
         </div>
       </div>
 
-      {actionError ? (
-        <p className="mb-3 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
-          {actionError}
-        </p>
-      ) : null}
+      {actionError ? <p className="border-b border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{actionError}</p> : null}
 
       {filtered.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-2">
-          Brak pozycji w rejestrze.
-        </p>
+        <p className="px-4 py-8 text-center text-sm text-ink-2">Brak pozycji w rejestrze.</p>
       ) : (
-        <ul className="divide-y divide-line">
-          {filtered.map((item) => {
-            const convertedMonthly = monthlyCostInBase(item, baseCurrency, rates)
-            return (
-              <li key={item.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-ink">{item.name}</p>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass(item.status)}`}>
-                      {STATUS_LABELS[item.status]}
-                    </span>
-                    <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2">
-                      {TYPE_LABELS[item.type]}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-ink-2">
-                    {cycleLabel(item.cycle_days, item.anchor)}. Następna płatność: {item.next_payment || 'brak daty'}.
-                  </p>
-                  {item.notes ? <p className="mt-1 text-sm text-ink-2">{item.notes}</p> : null}
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end">
-                  <div className="text-right">
-                    <p className="font-semibold text-ink">
-                      {item.estimated ? 'ok. ' : ''}
-                      {formatMoney(item.amount, item.currency)}
-                    </p>
-                    <p className="text-xs text-ink-2">
-                      {monthlyLabel(item, convertedMonthly, baseCurrency)}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button type="button" className={smallButtonClass} onClick={() => openEdit(item)}>
-                      Edytuj
-                    </button>
-                    <button
-                      type="button"
-                      className={dangerButtonClass}
-                      onClick={() => void remove(item)}
-                      disabled={busyId === item.id}
-                    >
-                      {busyId === item.id ? '...' : 'Usuń'}
-                    </button>
-                  </div>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className={`${tableClass} min-w-[900px]`}>
+            <thead>
+              <tr>
+                <th className={thClass}>Nazwa</th>
+                <th className={`${thClass} text-right`}>Kwota</th>
+                <th className={thClass}>Cykl</th>
+                <th className={thClass}>Następna</th>
+                <th className={thClass}>Status</th>
+                <th className={thClass}>Typ</th>
+                <th className={`${thClass} text-right`}>Akcje</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((item) => {
+                const convertedMonthly = monthlyCostInBase(item, baseCurrency, rates)
+                return (
+                  <tr key={item.id} className={tableRowClass}>
+                    <td className={`${tdClass} max-w-[300px] whitespace-normal`}>
+                      <div className="font-medium">{item.name}</div>
+                      {item.notes ? (
+                        <div className="truncate text-[11px] text-ink-2" title={item.notes}>
+                          {item.notes}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className={`${tdClass} text-right tabular-nums`}>
+                      <div className="font-medium">
+                        {item.estimated ? 'ok. ' : ''}
+                        {formatMoney(item.amount, item.currency)}
+                      </div>
+                      <div className="text-[11px] text-ink-2">{monthlyLabel(item, convertedMonthly, baseCurrency)}</div>
+                    </td>
+                    <td className={`${tdClass} text-ink-2`}>{cycleLabel(item.cycle_days, item.anchor)}</td>
+                    <td className={`${tdClass} tabular-nums text-ink-2`}>{item.next_payment || '—'}</td>
+                    <td className={tdClass}>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeClass(item.status)}`}>
+                        {STATUS_LABELS[item.status]}
+                      </span>
+                    </td>
+                    <td className={`${tdClass} text-ink-2`}>{TYPE_LABELS[item.type]}</td>
+                    <td className={`${tdClass} text-right`}>
+                      <div className="inline-flex gap-1.5">
+                        <button type="button" className={smallButtonClass} onClick={() => openEdit(item)}>
+                          Edytuj
+                        </button>
+                        <button
+                          type="button"
+                          className={dangerButtonClass}
+                          onClick={() => void remove(item)}
+                          disabled={busyId === item.id}
+                        >
+                          {busyId === item.id ? '...' : 'Usuń'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {formOpen ? <SubscriptionFormModal subscription={editing} onClose={() => setFormOpen(false)} /> : null}

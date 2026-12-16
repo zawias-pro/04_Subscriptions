@@ -2,7 +2,6 @@ import { useAppStore } from '../store/appStore.ts'
 import { DEFAULT_BASE_CURRENCY } from '../domain/types.ts'
 import { activeMonthlyTotal, formatMoney, missingRateCurrencies } from '../domain/money.ts'
 import { daysUntil, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
-import { cardClass } from './ui.ts'
 
 const SummaryCards = () => {
   const subscriptions = useAppStore((state) => state.subscriptions)
@@ -18,31 +17,27 @@ const SummaryCards = () => {
   const missing = missingRateCurrencies(subscriptions, baseCurrency, rates)
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className={cardClass}>
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-2">Miesięcznie</p>
-          <p className="mt-1 text-xl font-bold text-ink sm:text-2xl">
-            {formatMoney(monthly, baseCurrency)}
-          </p>
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-2">Miesięcznie</p>
+          <p className="text-lg font-bold tabular-nums text-ink">{formatMoney(monthly, baseCurrency)}</p>
         </div>
-        <div className={cardClass}>
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-2">Rocznie</p>
-          <p className="mt-1 text-xl font-bold text-ink sm:text-2xl">
-            {formatMoney(monthly * 12, baseCurrency)}
-          </p>
+        <div className="rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-2">Rocznie</p>
+          <p className="text-lg font-bold tabular-nums text-ink">{formatMoney(monthly * 12, baseCurrency)}</p>
         </div>
-        <div className={cardClass}>
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-2">Aktywne</p>
-          <p className="mt-1 text-xl font-bold text-ink sm:text-2xl">{active.length}</p>
+        <div className="rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-2">Aktywne</p>
+          <p className="text-lg font-bold tabular-nums text-ink">{active.length}</p>
         </div>
-        <div className={cardClass}>
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-2">Do 30 dni</p>
-          <p className="mt-1 text-xl font-bold text-ink sm:text-2xl">{upcoming.length}</p>
+        <div className="rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-2">Do 30 dni</p>
+          <p className="text-lg font-bold tabular-nums text-ink">{upcoming.length}</p>
         </div>
       </div>
       {missing.length > 0 ? (
-        <p className="rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-warning">
+        <p className="rounded-xl border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning">
           Brak kursu dla: {missing.join(', ')}. Pozycje w tych walutach nie są wliczane do kosztu w {baseCurrency}, dopóki
           nie wpiszesz kursu.
         </p>

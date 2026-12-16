@@ -1,5 +1,7 @@
 import type { Currency, CurrencyRate, Subscription } from './types.ts'
 
+export const roundRate = (value: number): number => Math.round(value * 10000) / 10000
+
 export const rateFor = (code: Currency, baseCurrency: Currency, rates: CurrencyRate[]): number | null => {
   if (code === baseCurrency) return 1
   const rate = rates.find((item) => item.code === code)
@@ -40,7 +42,7 @@ export const rebaseRates = (
   const result: Array<{ code: Currency; rate_to_base: number }> = []
   for (const [code, rate] of byCode) {
     if (code === toBase) continue
-    result.push({ code, rate_to_base: rate / toBaseRate })
+    result.push({ code, rate_to_base: roundRate(rate / toBaseRate) })
   }
   return result
 }

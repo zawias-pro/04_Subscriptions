@@ -9,7 +9,7 @@ import {
   type SubscriptionInput,
 } from '../domain/types.ts'
 import { advanceDate, todayIsoDate } from '../domain/schedule.ts'
-import { rebaseRates } from '../domain/money.ts'
+import { roundRate } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
   errorMessage,
@@ -38,8 +38,7 @@ type AppState = {
   loadData: () => Promise<void>
   clearError: () => void
   reportError: (message: string) => void
-  setBaseCurrency: (currency: Currency) => Promise<void>
-  saveRate: (code: Currency, rate: number) => Promise<void>
+  saveSettings: (baseCurrency: Currency, rates: Array<{ code: Currency; rate_to_base: number }>) => Promise<void>
   saveSubscription: (input: SubscriptionInput, id?: string) => Promise<void>
   deleteSubscription: (id: string) => Promise<void>
   markPaid: (id: string) => Promise<void>
@@ -136,51 +135,45 @@ const useAppStore = create<AppState>((set, get) => ({
 
   reportError: (message) => set({ error: message }),
 
-  setBaseCurrency: async (currency) => {
+  saveSettings: async (baseCurrency, desiredRates) => {
     const user = get().authUser
     if (!user) throw new Error('Brak zalogowanego użytkownika.')
-    const fromBase = user.base_currency ?? DEFAULT_BASE_CURRENCY
-    if (fromBase === currency) return
-    const rates = get().rates
-    const rebased = rebaseRates(rates, fromBase, currency)
-    if (rebased === null) {
-      throw new Error(`Najpierw ustaw kurs dla ${currency} w panelu Kursy walut, potem zmień walutę bazową.`)
+    if (!isCurrencyCode(baseCurrency)) throw new Error('Niepoprawny kod waluty bazowej.')
+    const currentRates = get().rates
+    const wanted = new Map<Currency, number>()
+    for (const item of desiredRates) {
+      if (item.code === baseCurrency) continue
+      if (!isCurrencyCode(item.code)) throw new Error(`Niepoprawny kod waluty: ${item.code}.`)
+      const rate = roundRate(item.rate_to_base)
+      if (!Number.isFinite(rate) || rate <= 0) {
+        throw new Error(`Kurs dla ${item.code} po zaokrągleniu do 4 miejsc musi być większy od 0.`)
+      }
+      wanted.set(item.code, rate)
     }
-    const existing = new Map(rates.map((rate) => [rate.code, rate]))
-    const wanted = new Map(rebased.map((rate) => [rate.code, rate.rate_to_base]))
+    const existing = new Map(currentRates.map((rate) => [rate.code, rate]))
     await Promise.all(
-      rates
+      currentRates
         .filter((rate) => !wanted.has(rate.code))
         .map((rate) => pb.collection('currency_rates').delete(rate.id)),
     )
-    for (const item of rebased) {
-      const current = existing.get(item.code)
-      if (current && current.code !== currency) {
-        await pb.collection('currency_rates').update(current.id, { rate_to_base: item.rate_to_base })
+    for (const [code, rate] of wanted) {
+      const current = existing.get(code)
+      if (current) {
+        await pb.collection('currency_rates').update(current.id, { rate_to_base: rate })
       } else {
-        await pb.collection('currency_rates').create({
-          user: user.id,
-          code: item.code,
-          rate_to_base: item.rate_to_base,
-        })
+        await pb.collection('currency_rates').create({ user: user.id, code, rate_to_base: rate })
       }
     }
-    await pb.collection('users').update(user.id, { base_currency: currency })
-    await pb.collection('users').authRefresh()
-    await get().loadData()
-  },
-
-  saveRate: async (code, rate) => {
-    const user = get().authUser
-    if (!user) throw new Error('Brak zalogowanego użytkownika.')
-    const existing = get().rates.find((item) => item.code === code)
-    if (existing) {
-      await pb.collection('currency_rates').update(existing.id, { rate_to_base: rate })
-    } else {
-      await pb.collection('currency_rates').create({ user: user.id, code, rate_to_base: rate })
+    if ((user.base_currency ?? DEFAULT_BASE_CURRENCY) !== baseCurrency) {
+      await pb.collection('users').update(user.id, { base_currency: baseCurrency })
+      await pb.collection('users').authRefresh()
     }
     const rateRecords = await pb.collection('currency_rates').getFullList<RateRecord>({ sort: 'code' })
-    set({ rates: rateRecords.map(toCurrencyRate), error: null })
+    set({
+      authUser: (pb.authStore.record as AuthUser) ?? user,
+      rates: rateRecords.map(toCurrencyRate),
+      error: null,
+    })
   },
 
   saveSubscription: async (input, id) => {

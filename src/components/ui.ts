@@ -19,3 +19,14 @@ export const dangerButtonClass =
 
 export const cardClass =
   'rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5'
+
+export const tableCardClass = 'overflow-hidden rounded-2xl border border-line bg-surface shadow-sm'
+
+export const tableClass = 'w-full border-collapse text-left text-xs sm:text-sm'
+
+export const thClass =
+  'whitespace-nowrap border-b border-line bg-surface-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-2'
+
+export const tdClass = 'whitespace-nowrap px-3 py-1.5 align-middle text-ink'
+
+export const tableRowClass = 'border-b border-line last:border-b-0 hover:bg-hover'

@@ -2,10 +2,10 @@ import { useAppStore } from '../store/appStore.ts'
 import { DEFAULT_BASE_CURRENCY, type Payment } from '../domain/types.ts'
 import { convertToBase, formatMoney } from '../domain/money.ts'
 import { subtractDays, todayIsoDate } from '../domain/schedule.ts'
-import { cardClass } from './ui.ts'
+import { tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
 const formatDate = (iso: string): string =>
-  new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
+  new Intl.DateTimeFormat('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${iso}T00:00:00Z`),
   )
 
@@ -21,45 +21,51 @@ const PastPayments = () => {
     .sort((left, right) => right.paid_on.localeCompare(left.paid_on) || left.name.localeCompare(right.name, 'pl'))
 
   return (
-    <section className={cardClass}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-ink">Przeszłe płatności</h2>
+    <section className={tableCardClass}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-3 py-2">
+        <h2 className="text-sm font-semibold text-ink">Przeszłe płatności</h2>
         <span className="text-xs text-ink-2">ostatnie 30 dni, {recent.length} pozycji</span>
       </div>
       {recent.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-2">
+        <p className="px-4 py-8 text-center text-sm text-ink-2">
           Brak opłaconych pozycji z ostatnich 30 dni. Kliknij „Zapłacone” przy nadchodzącej płatności.
         </p>
       ) : (
-        <ul className="divide-y divide-line">
-          {recent.map((item: Payment) => {
-            const converted =
-              item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
-            return (
-              <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">{item.name}</p>
-                  <p className="text-sm text-ink-2">
-                    Opłacono {formatDate(item.paid_on)}
-                    {item.scheduled_for && item.scheduled_for !== item.paid_on
-                      ? `, termin ${formatDate(item.scheduled_for)}`
-                      : ''}
-                  </p>
-                </div>
-                <div className="shrink-0 text-left sm:text-right">
-                  <p className="font-semibold text-ink">
-                    {formatMoney(item.amount, item.currency)}
-                  </p>
-                  {item.currency !== baseCurrency ? (
-                    <p className="text-xs text-ink-2">
-                      {converted === null ? 'brak kursu' : `≈ ${formatMoney(converted, baseCurrency)}`}
-                    </p>
-                  ) : null}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="overflow-x-auto">
+          <table className={`${tableClass} min-w-[560px]`}>
+            <thead>
+              <tr>
+                <th className={thClass}>Opłacono</th>
+                <th className={thClass}>Termin</th>
+                <th className={thClass}>Nazwa</th>
+                <th className={`${thClass} text-right`}>Kwota</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((item: Payment) => {
+                const converted =
+                  item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
+                return (
+                  <tr key={item.id} className={tableRowClass}>
+                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
+                    <td className={`${tdClass} tabular-nums text-ink-2`}>
+                      {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
+                    </td>
+                    <td className={`${tdClass} font-medium`}>{item.name}</td>
+                    <td className={`${tdClass} text-right tabular-nums`}>
+                      <div className="font-medium">{formatMoney(item.amount, item.currency)}</div>
+                      {item.currency !== baseCurrency ? (
+                        <div className="text-[11px] text-ink-2">
+                          {converted === null ? 'brak kursu' : `≈ ${formatMoney(converted, baseCurrency)}`}
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )
