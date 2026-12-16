@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advanceDate, cycleLabel, daysUntil, isValidAnchor, relativePaymentLabel, subtractDays } from './schedule.ts'
+import {
+  advanceDate,
+  anchorLabel,
+  cycleLabel,
+  daysUntil,
+  formatAnchor,
+  isValidAnchor,
+  parseAnchor,
+  relativePaymentLabel,
+  subtractDays,
+} from './schedule.ts'
 
 test('empty anchor adds the cycle length', () => {
   assert.equal(advanceDate('2026-01-31', 30, ''), '2026-03-02')
@@ -55,9 +65,25 @@ test('relative payment labels describe days and overdue dates', () => {
   assert.equal(relativePaymentLabel(5), 'za 5 dni')
 })
 
+test('structured anchors round-trip through the stored format and have UI labels', () => {
+  assert.deepEqual(parseAnchor(''), { kind: 'cycle' })
+  assert.deepEqual(parseAnchor('+14 dni'), { kind: 'plusDays', days: 14 })
+  assert.deepEqual(parseAnchor('dzień 5'), { kind: 'dayOfMonth', day: 5 })
+  assert.deepEqual(parseAnchor('koniec kwartału'), { kind: 'quarterEnd' })
+  assert.equal(formatAnchor({ kind: 'cycle' }), '')
+  assert.equal(formatAnchor({ kind: 'plusDays', days: 14 }), '+14 dni')
+  assert.equal(formatAnchor({ kind: 'dayOfMonth', day: 5 }), 'dzień 5')
+  assert.equal(formatAnchor({ kind: 'quarterEnd' }), 'koniec kwartału')
+  assert.equal(anchorLabel('dzień 5'), 'dzień 5 miesiąca')
+  assert.equal(anchorLabel('+14 dni'), '+14 dni')
+  assert.equal(anchorLabel('koniec kwartału'), 'koniec kwartału')
+})
+
 test('cycle label shows the anchor only when it changes the schedule', () => {
   assert.equal(cycleLabel(30, ''), 'co 30 dni')
   assert.equal(cycleLabel(30, '+30 dni'), 'co 30 dni')
+  assert.equal(cycleLabel(30, '+14 dni'), 'co 30 dni, kotwica: +14 dni')
   assert.equal(cycleLabel(365, ''), 'co rok')
-  assert.equal(cycleLabel(30, 'dzień 5'), 'co 30 dni, kotwica dzień 5')
+  assert.equal(cycleLabel(30, 'dzień 5'), 'co 30 dni, kotwica: dzień 5 miesiąca')
+  assert.equal(cycleLabel(90, 'koniec kwartału'), 'co 90 dni, kotwica: koniec kwartału')
 })

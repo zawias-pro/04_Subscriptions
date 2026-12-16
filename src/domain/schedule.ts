@@ -39,13 +39,13 @@ const nextQuarterEnd = (date: Date): Date => {
 
 const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
 
-type AnchorSpec =
+export type AnchorSpec =
   | { kind: 'cycle' }
   | { kind: 'plusDays'; days: number }
   | { kind: 'dayOfMonth'; day: number }
   | { kind: 'quarterEnd' }
 
-const parseAnchor = (anchor: string): AnchorSpec => {
+export const parseAnchor = (anchor: string): AnchorSpec => {
   const value = normalizeAnchor(anchor)
   if (value === '') return { kind: 'cycle' }
   const plusMatch = value.match(/^\+\s*(\d+)\s*dni$/)
@@ -62,6 +62,21 @@ const parseAnchor = (anchor: string): AnchorSpec => {
   }
   if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: 'quarterEnd' }
   throw new Error(`Nieznana kotwica daty: „${anchor}”.`)
+}
+
+export const formatAnchor = (spec: AnchorSpec): string => {
+  if (spec.kind === 'cycle') return ''
+  if (spec.kind === 'plusDays') return `+${spec.days} dni`
+  if (spec.kind === 'dayOfMonth') return `dzień ${spec.day}`
+  return 'koniec kwartału'
+}
+
+export const anchorLabel = (anchor: string): string => {
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'cycle') return ''
+  if (spec.kind === 'plusDays') return `+${spec.days} dni`
+  if (spec.kind === 'dayOfMonth') return `dzień ${spec.day} miesiąca`
+  return 'koniec kwartału'
 }
 
 export const isValidAnchor = (anchor: string): boolean => {
@@ -107,9 +122,10 @@ export const relativePaymentLabel = (days: number): string => {
 
 export const cycleLabel = (cycleDays: number, anchor: string): string => {
   const cycle = cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
-  const value = anchor.trim()
-  if (value && value.toLowerCase() !== `+${cycleDays} dni`) return `${cycle}, kotwica ${value}`
-  return cycle
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'cycle') return cycle
+  if (spec.kind === 'plusDays' && spec.days === cycleDays) return cycle
+  return `${cycle}, kotwica: ${anchorLabel(anchor)}`
 }
 
 export const sortUpcoming = (subscriptions: Subscription[]): Subscription[] =>
