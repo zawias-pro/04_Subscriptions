@@ -53,4 +53,6 @@ test('active total skips inactive items and reports missing rates', () => {
   ]
   assert.equal(activeMonthlyTotal(items, 'EUR', rates), 30 + 2.5 + 54)
   assert.deepEqual(missingRateCurrencies(items, 'EUR', rates.filter((item) => item.code !== 'PLN')), ['PLN'])
+  const withCustom = [...items, subscription({ id: 'e', currency: 'CZK', status: 'active' })]
+  assert.deepEqual(missingRateCurrencies(withCustom, 'EUR', rates), ['CZK'])
 })

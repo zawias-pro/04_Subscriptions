@@ -8,8 +8,8 @@ import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
 import { isValidAnchor } from '../domain/schedule.ts'
 import {
-  CURRENCIES,
   DEFAULT_BASE_CURRENCY,
+  PRESET_CURRENCIES,
   STATUSES,
   STATUS_LABELS,
   SUBSCRIPTION_TYPES,
@@ -21,7 +21,7 @@ import {
 const subscriptionFormSchema = z.object({
   name: z.string().trim().min(1, 'Nazwa jest wymagana').max(200, 'Maksymalnie 200 znaków'),
   amount: z.number({ error: 'Podaj kwotę' }).finite('Podaj kwotę').positive('Kwota musi być większa od 0'),
-  currency: z.enum(CURRENCIES),
+  currency: z.string().regex(/^[A-Z]{3}$/, 'Wybierz walutę'),
   cycle_days: z
     .number({ error: 'Podaj cykl' })
     .int('Cykl musi być liczbą całkowitą')
@@ -50,7 +50,16 @@ type SubscriptionFormModalProps = {
 const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalProps) => {
   const saveSubscription = useAppStore((state) => state.saveSubscription)
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
+  const rates = useAppStore((state) => state.rates)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const currencyOptions = Array.from(
+    new Set([
+      ...PRESET_CURRENCIES,
+      ...rates.map((rate) => rate.code),
+      baseCurrency,
+      subscription?.currency ?? baseCurrency,
+    ]),
+  )
 
   const {
     register,
@@ -140,7 +149,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
               Waluta
             </label>
             <select id="sub-currency" className={inputClass} {...register('currency')}>
-              {CURRENCIES.map((code) => (
+              {currencyOptions.map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>

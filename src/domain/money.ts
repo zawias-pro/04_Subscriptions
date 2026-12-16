@@ -1,4 +1,4 @@
-import { CURRENCIES, type Currency, type CurrencyRate, type Subscription } from './types.ts'
+import type { Currency, CurrencyRate, Subscription } from './types.ts'
 
 export const rateFor = (code: Currency, baseCurrency: Currency, rates: CurrencyRate[]): number | null => {
   if (code === baseCurrency) return 1
@@ -24,17 +24,23 @@ export const activeMonthlyTotal = (subscriptions: Subscription[], baseCurrency: 
     .filter((item) => item.status === 'active')
     .reduce((sum, item) => sum + (monthlyCostInBase(item, baseCurrency, rates) ?? 0), 0)
 
-export const formatMoney = (value: number, currency: Currency): string =>
-  new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)
+export const formatMoney = (value: number, currency: Currency): string => {
+  try {
+    return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)
+  } catch {
+    return `${value.toFixed(2)} ${currency}`
+  }
+}
 
 export const missingRateCurrencies = (
   subscriptions: Subscription[],
   baseCurrency: Currency,
   rates: CurrencyRate[],
-): Currency[] =>
-  CURRENCIES.filter(
-    (code) =>
-      code !== baseCurrency &&
-      subscriptions.some((item) => item.status === 'active' && item.currency === code) &&
-      rateFor(code, baseCurrency, rates) === null,
-  )
+): Currency[] => {
+  const missing = new Set<Currency>()
+  for (const item of subscriptions) {
+    if (item.status !== 'active' || item.currency === baseCurrency) continue
+    if (rateFor(item.currency, baseCurrency, rates) === null) missing.add(item.currency)
+  }
+  return [...missing].sort()
+}

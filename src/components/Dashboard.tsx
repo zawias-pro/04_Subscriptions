@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import { CURRENCIES, DEFAULT_BASE_CURRENCY, type Currency } from '../domain/types.ts'
+import { DEFAULT_BASE_CURRENCY, PRESET_CURRENCIES, type Currency } from '../domain/types.ts'
 import { SummaryCards } from './SummaryCards.tsx'
 import { UpcomingPayments } from './UpcomingPayments.tsx'
 import { Register } from './Register.tsx'
@@ -19,6 +19,7 @@ const Dashboard = () => {
   const logout = useAppStore((state) => state.logout)
   const [isChangingBase, setIsChangingBase] = useState(false)
   const baseCurrency = authUser?.base_currency ?? DEFAULT_BASE_CURRENCY
+  const currencyOptions = Array.from(new Set([...PRESET_CURRENCIES, ...rates.map((rate) => rate.code), baseCurrency]))
 
   const changeBase = async (currency: Currency) => {
     if (currency === baseCurrency) return
@@ -57,7 +58,7 @@ const Dashboard = () => {
               disabled={isChangingBase}
               onChange={(event) => void changeBase(event.target.value as Currency)}
             >
-              {CURRENCIES.map((code) => (
+              {currencyOptions.map((code) => (
                 <option key={code} value={code}>
                   {code}
                 </option>

@@ -4,10 +4,11 @@ Online-only PWA for a subscription register, upcoming payments and manually
 entered exchange rates. React and Vite frontend, PocketBase backend with
 per-user API rules and SQLite data in `pb_data`.
 
-Supported currencies are PLN, EUR and USD. Every account starts with EUR as the
-base currency and can switch it in the header. Rates are stored per user in
-`currency_rates` relative to the current base currency; switching the base
-currency clears the saved rates.
+Preset currencies are PLN, EUR and USD, and every account can add custom
+three-letter currency codes (for example CZK) with a manual rate. Every account
+starts with EUR as the base currency and can switch it in the header. Rates are
+stored per user in `currency_rates` relative to the current base currency;
+switching the base currency clears the saved rates.
 
 ## Development
 

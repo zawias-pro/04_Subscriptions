@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { CURRENCIES, DEFAULT_BASE_CURRENCY, type Currency, type CurrencyRate, type Subscription, type SubscriptionInput } from '../domain/types.ts'
+import { DEFAULT_BASE_CURRENCY, isCurrencyCode, type Currency, type CurrencyRate, type Subscription, type SubscriptionInput } from '../domain/types.ts'
 import { advanceDate } from '../domain/schedule.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
@@ -48,7 +48,7 @@ const toPayload = (input: SubscriptionInput) => ({
 })
 
 const normalizeBaseCurrency = async (user: AuthUser): Promise<AuthUser> => {
-  if (user.base_currency && CURRENCIES.includes(user.base_currency)) return user
+  if (user.base_currency && isCurrencyCode(user.base_currency)) return user
   await pb.collection('users').update(user.id, { base_currency: DEFAULT_BASE_CURRENCY })
   await pb.collection('users').authRefresh()
   return pb.authStore.record as AuthUser

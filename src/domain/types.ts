@@ -1,7 +1,11 @@
-export const CURRENCIES = ['PLN', 'EUR', 'USD'] as const
-export type Currency = (typeof CURRENCIES)[number]
+export const PRESET_CURRENCIES = ['PLN', 'EUR', 'USD'] as const
+export type Currency = string
 
 export const DEFAULT_BASE_CURRENCY: Currency = 'EUR'
+
+export const normalizeCurrencyCode = (value: string): string => value.trim().toUpperCase()
+
+export const isCurrencyCode = (value: string): boolean => /^[A-Z]{3}$/.test(value)
 
 export const STATUSES = ['active', 'paused', 'disabled'] as const
 export type Status = (typeof STATUSES)[number]
