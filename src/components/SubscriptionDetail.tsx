@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import { DEFAULT_BASE_CURRENCY, STATUS_LABELS, TYPE_LABELS, type Subscription } from '../domain/types.ts'
+import {
+  DEFAULT_BASE_CURRENCY,
+  STATUS_LABELS,
+  TYPE_LABELS,
+  isManualPaymentType,
+  type Subscription,
+} from '../domain/types.ts'
 import { convertToBase, formatMoney, monthlyCostInBase } from '../domain/money.ts'
 import {
   anchorLabel,
@@ -83,10 +89,15 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
           ← Wróć
         </button>
         <div className="flex items-center gap-2">
-          {subscription.status === 'active' && subscription.next_payment ? (
+          {subscription.status === 'active' && subscription.next_payment && isManualPaymentType(subscription.type) ? (
             <button type="button" className={smallButtonClass} onClick={() => void pay()} disabled={busy}>
               {busy ? '...' : 'Zapłacone'}
             </button>
+          ) : null}
+          {subscription.status === 'active' && subscription.next_payment && !isManualPaymentType(subscription.type) ? (
+            <span className="text-xs text-ink-2" title="Płatność automatyczna: zapisuje się sama w terminie">
+              automatyczna
+            </span>
           ) : null}
           <button type="button" className={primaryButtonClass} onClick={() => setEditing(true)}>
             Edytuj

@@ -15,6 +15,16 @@ const App = () => {
     void initialize()
   }, [initialize])
 
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      const state = useAppStore.getState()
+      if (state.authUser && state.dataLoaded) void state.retryLoad()
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
+
   const page = () => {
     if (!isAuthChecked) {
       return (

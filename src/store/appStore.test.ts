@@ -46,8 +46,8 @@ const makeFake = (options: FakeOptions) => {
   const batchCalls: BatchCall[] = []
   let directWrites = 0
   let batchSends = 0
-  const subscriptions = options.subscriptions ?? []
-  const rates = options.rates ?? []
+  const subscriptions = (options.subscriptions ?? []).map((record) => ({ ...record }))
+  const rates = (options.rates ?? []).map((record) => ({ ...record }))
   const payments: Array<Record<string, unknown>> = []
   let resolveList: ((value: unknown[]) => void) | null = null
   const delayed = options.delayList
@@ -86,7 +86,31 @@ const makeFake = (options: FakeOptions) => {
       batchSends += 1
       if (options.failBatch) throw new Error('batch failed')
       for (const call of batchCalls) {
-        if (call.collection === 'payments' && call.action === 'create') payments.push(call.data ?? {})
+        if (call.collection === 'payments' && call.action === 'create') {
+          payments.push({
+            id: `pay-${payments.length + 1}`,
+            collectionId: 'payments_coll_1',
+            collectionName: 'payments',
+            ...call.data,
+          })
+        }
+        if (call.collection === 'subscriptions' && call.action === 'update' && call.data) {
+          const record = subscriptions.find((item) => item.id === call.id)
+          if (record) Object.assign(record, call.data)
+        }
+        if (call.collection === 'currency_rates') {
+          if (call.action === 'create' && call.data) {
+            rates.push({ id: `rate-${rates.length + 1}`, ...call.data })
+          }
+          if (call.action === 'update' && call.data) {
+            const record = rates.find((item) => item.id === call.id)
+            if (record) Object.assign(record, call.data)
+          }
+          if (call.action === 'delete') {
+            const index = rates.findIndex((item) => item.id === call.id)
+            if (index >= 0) rates.splice(index, 1)
+          }
+        }
         if (call.collection === 'users' && call.action === 'update' && call.data) {
           authStore.record = { ...authStore.record, ...call.data } as AuthUser
         }
@@ -149,7 +173,10 @@ const user: AuthUser = {
 test('markPaid creates the payment and moves the next date in one batch', async () => {
   const today = todayIsoDate()
   const expectedNext = advanceDate(today, 30, '')
-  const fake = makeFake({ user, subscriptions: [subscriptionRecord({ next_payment: `${today} 00:00:00.000Z` })] })
+  const fake = makeFake({
+    user,
+    subscriptions: [subscriptionRecord({ type: 'invoice', next_payment: `${today} 00:00:00.000Z` })],
+  })
   const store = createAppStore(fake.client)
   await store.getState().loadData()
 
@@ -183,7 +210,7 @@ test('markPaid creates the payment and moves the next date in one batch', async 
 test('markPaid leaves state untouched when the batch fails', async () => {
   const fake = makeFake({
     user,
-    subscriptions: [subscriptionRecord({ next_payment: `${todayIsoDate()} 00:00:00.000Z` })],
+    subscriptions: [subscriptionRecord({ type: 'invoice', next_payment: `${todayIsoDate()} 00:00:00.000Z` })],
     failBatch: true,
   })
   const store = createAppStore(fake.client)
@@ -193,6 +220,60 @@ test('markPaid leaves state untouched when the batch fails', async () => {
   await assert.rejects(() => store.getState().markPaid('sub1'), /batch failed/)
   assert.equal(store.getState().subscriptions[0].next_payment, before)
   assert.equal(fake.directWrites, 0)
+})
+
+test('loadData auto-pays due automatic subscriptions and advances their next date', async () => {
+  const today = todayIsoDate()
+  const expectedNext = advanceDate(today, 30, '')
+  const fake = makeFake({ user, subscriptions: [subscriptionRecord({ next_payment: `${today} 00:00:00.000Z` })] })
+  const store = createAppStore(fake.client)
+
+  await store.getState().loadData()
+
+  assert.equal(fake.batchSends, 1)
+  assert.equal(fake.directWrites, 0)
+  assert.deepEqual(fake.batchCalls, [
+    {
+      collection: 'payments',
+      action: 'create',
+      data: {
+        user: 'u1',
+        subscription: 'sub1',
+        name: 'Netflix',
+        amount: 100,
+        currency: 'EUR',
+        paid_on: `${today} 00:00:00.000Z`,
+        scheduled_for: `${today} 00:00:00.000Z`,
+      },
+    },
+    {
+      collection: 'subscriptions',
+      action: 'update',
+      id: 'sub1',
+      data: { next_payment: `${expectedNext} 00:00:00.000Z` },
+    },
+  ])
+  assert.equal(store.getState().subscriptions[0].next_payment, expectedNext)
+  assert.equal(store.getState().payments.length, 1)
+  assert.equal(store.getState().payments[0].scheduled_for, today)
+})
+
+test('manual payments wait for a person and automatic subscriptions reject the manual button', async () => {
+  const today = todayIsoDate()
+  const manualFake = makeFake({ user, subscriptions: [subscriptionRecord({ type: 'invoice' })] })
+  const manualStore = createAppStore(manualFake.client)
+  await manualStore.getState().loadData()
+  assert.equal(manualFake.batchSends, 0)
+  assert.equal(manualStore.getState().subscriptions[0].next_payment, today)
+
+  const automaticFake = makeFake({
+    user,
+    subscriptions: [subscriptionRecord({ next_payment: `${advanceDate(today, 1, '')} 00:00:00.000Z` })],
+  })
+  const automaticStore = createAppStore(automaticFake.client)
+  await automaticStore.getState().loadData()
+  await assert.rejects(() => automaticStore.getState().markPaid('sub1'), /automatycznie/)
+  assert.equal(automaticFake.batchSends, 0)
 })
 
 test('saveSettings writes rates, deletions and base currency in one batch', async () => {

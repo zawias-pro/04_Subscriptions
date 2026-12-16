@@ -4,7 +4,8 @@ Online-only PWA for a subscription register, upcoming and past payments and
 manually entered exchange rates. The app is split into tabs for upcoming
 payments, past payments from the last 30 days, the register and rates. React and
 Vite frontend, PocketBase backend with per-user API rules and SQLite data in
-`pb_data`.
+`pb_data`. Entries of type `subskrypcja` (subscriptions) settle automatically
+when due; the manual `Zapłacone` action applies to invoices and annual fees.
 
 Preset currencies are PLN, EUR and USD, and every account can add custom
 three-letter currency codes (for example CZK) with a manual rate. Every account

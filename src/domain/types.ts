@@ -25,6 +25,8 @@ export const TYPE_LABELS: Record<SubscriptionType, string> = {
   annual_fee: 'Opłata roczna',
 }
 
+export const isManualPaymentType = (type: SubscriptionType): boolean => type !== 'subscription'
+
 export type Subscription = {
   id: string
   user: string

@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import { DEFAULT_BASE_CURRENCY, TYPE_LABELS, type Subscription } from '../domain/types.ts'
+import {
+  DEFAULT_BASE_CURRENCY,
+  TYPE_LABELS,
+  isManualPaymentType,
+  type Subscription,
+} from '../domain/types.ts'
 import { convertToBase, formatMoney } from '../domain/money.ts'
 import { cycleLabel, daysUntil, relativePaymentLabel, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, smallButtonClass, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
@@ -34,6 +39,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
   const upcoming = sortUpcoming(subscriptions)
 
   const pay = async (item: Subscription) => {
+    if (!isManualPaymentType(item.type)) return
     const confirmed = window.confirm(
       `Oznaczyć „${item.name}” jako zapłacone? Termin następnej płatności przesunie się na kolejny cykl.`,
     )
@@ -120,14 +126,23 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{cycleLabel(item.cycle_days, item.anchor)}</td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>{TYPE_LABELS[item.type]}</td>
                     <td className={`${tdClass} text-right`}>
-                      <button
-                        type="button"
-                        className={smallButtonClass}
-                        onClick={() => void pay(item)}
-                        disabled={busyId === item.id}
-                      >
-                        {busyId === item.id ? '...' : 'Zapłacone'}
-                      </button>
+                      {isManualPaymentType(item.type) ? (
+                        <button
+                          type="button"
+                          className={smallButtonClass}
+                          onClick={() => void pay(item)}
+                          disabled={busyId === item.id}
+                        >
+                          {busyId === item.id ? '...' : 'Zapłacone'}
+                        </button>
+                      ) : (
+                        <span
+                          className="text-[11px] text-ink-2"
+                          title="Płatność automatyczna: zapisuje się sama w terminie"
+                        >
+                          automatyczna
+                        </span>
+                      )}
                     </td>
                   </tr>
                 )
