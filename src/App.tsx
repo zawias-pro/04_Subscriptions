@@ -17,7 +17,7 @@ const App = () => {
   const page = () => {
     if (!isAuthChecked) {
       return (
-        <div className="flex min-h-dvh items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+        <div className="flex min-h-dvh items-center justify-center bg-app text-sm text-ink-2">
           Sprawdzanie sesji...
         </div>
       )
@@ -28,7 +28,7 @@ const App = () => {
   return (
     <>
       {!online ? (
-        <div className="sticky top-0 z-50 bg-amber-500 px-4 py-2 text-center text-sm font-medium text-amber-950">
+        <div className="sticky top-0 z-50 bg-warning px-4 py-2 text-center text-sm font-medium text-on-warning">
           Brak połączenia z internetem. Aplikacja wymaga sieci, żeby odczytać i zapisać dane.
         </div>
       ) : null}

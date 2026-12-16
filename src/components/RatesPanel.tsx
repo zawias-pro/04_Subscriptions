@@ -45,7 +45,7 @@ const RateRow = ({ code, baseCurrency, initialRate }: RateRowProps) => {
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={`rate-${code}`} className="text-sm font-medium text-slate-700 dark:text-slate-200">
+      <label htmlFor={`rate-${code}`} className="text-sm font-medium text-ink">
         1 {code} = ? {baseCurrency}
       </label>
       <div className="flex gap-2">
@@ -68,8 +68,8 @@ const RateRow = ({ code, baseCurrency, initialRate }: RateRowProps) => {
           {isSaving ? '...' : 'Zapisz'}
         </button>
       </div>
-      {message ? <p className="text-xs text-emerald-700 dark:text-emerald-400">{message}</p> : null}
-      {error ? <p className="text-xs text-red-600 dark:text-red-400">{error}</p> : null}
+      {message ? <p className="text-xs text-success">{message}</p> : null}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
     </div>
   )
 }
@@ -117,10 +117,10 @@ const RatesPanel = () => {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-      <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Kursy walut</h2>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Waluta bazowa: <strong className="font-semibold text-slate-700 dark:text-slate-200">{baseCurrency}</strong>.
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+      <h2 className="text-base font-semibold text-ink">Kursy walut</h2>
+      <p className="mt-1 text-sm text-ink-2">
+        Waluta bazowa: <strong className="font-semibold text-ink">{baseCurrency}</strong>.
         Kursy wpisujesz ręcznie; zmiana waluty bazowej przelicza zapisane kursy. Możesz dodać własną walutę, np. CZK.
       </p>
       <div className="mt-4 space-y-4">
@@ -134,8 +134,8 @@ const RatesPanel = () => {
         ))}
       </div>
 
-      <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Dodaj walutę</h3>
+      <div className="mt-5 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold text-ink">Dodaj walutę</h3>
         <div className="mt-2 grid grid-cols-[90px_minmax(0,1fr)] gap-2">
           <div>
             <label htmlFor="new-currency-code" className={labelClass}>

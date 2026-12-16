@@ -23,23 +23,23 @@ const PastPayments = () => {
   return (
     <section className={cardClass}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Przeszłe płatności</h2>
-        <span className="text-xs text-slate-500 dark:text-slate-400">ostatnie 30 dni, {recent.length} pozycji</span>
+        <h2 className="text-base font-semibold text-ink">Przeszłe płatności</h2>
+        <span className="text-xs text-ink-2">ostatnie 30 dni, {recent.length} pozycji</span>
       </div>
       {recent.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-2">
           Brak opłaconych pozycji z ostatnich 30 dni. Kliknij „Zapłacone” przy nadchodzącej płatności.
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-line">
           {recent.map((item: Payment) => {
             const converted =
               item.currency === baseCurrency ? null : convertToBase(item.amount, item.currency, baseCurrency, rates)
             return (
               <li key={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">{item.name}</p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                  <p className="font-semibold text-ink">{item.name}</p>
+                  <p className="text-sm text-ink-2">
                     Opłacono {formatDate(item.paid_on)}
                     {item.scheduled_for && item.scheduled_for !== item.paid_on
                       ? `, termin ${formatDate(item.scheduled_for)}`
@@ -47,11 +47,11 @@ const PastPayments = () => {
                   </p>
                 </div>
                 <div className="shrink-0 text-left sm:text-right">
-                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  <p className="font-semibold text-ink">
                     {formatMoney(item.amount, item.currency)}
                   </p>
                   {item.currency !== baseCurrency ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-ink-2">
                       {converted === null ? 'brak kursu' : `≈ ${formatMoney(converted, baseCurrency)}`}
                     </p>
                   ) : null}

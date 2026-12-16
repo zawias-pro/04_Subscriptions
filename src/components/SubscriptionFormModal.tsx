@@ -239,10 +239,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           {errors.lead_days ? <p className={fieldErrorClass}>{errors.lead_days.message}</p> : null}
         </div>
 
-        <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+        <label className="flex items-start gap-2 text-sm text-ink">
           <input
             type="checkbox"
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-600 dark:bg-slate-950"
+            className="mt-0.5 h-4 w-4 rounded border-line-strong"
             {...register('estimated')}
           />
           <span>Kwota orientacyjna (zależy od zużycia lub stawki)</span>
@@ -257,7 +257,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
         </div>
 
         {submitError ? (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <p className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
             {submitError}
           </p>
         ) : null}
