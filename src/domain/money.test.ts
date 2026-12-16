@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor, rebaseRates, roundRate } from './money.ts'
+import {
+  activeMonthlyTotal,
+  convertToBase,
+  missingRateCurrencies,
+  monthlyCostInBase,
+  rateFor,
+  rebaseRates,
+  roundRate,
+  usedCurrenciesWithoutRate,
+} from './money.ts'
 import type { CurrencyRate, Subscription } from './types.ts'
 
 const rates: CurrencyRate[] = [
@@ -76,6 +85,20 @@ test('changing the base currency rebases rates instead of clearing them', () => 
 test('rebase refuses when the new base has no rate and rates exist', () => {
   assert.equal(rebaseRates(rates.filter((item) => item.code !== 'PLN'), 'EUR', 'PLN'), null)
   assert.deepEqual(rebaseRates([], 'EUR', 'PLN'), [])
+})
+
+test('used currencies without a rate are reported with the positions that use them', () => {
+  const items = [
+    subscription({ id: 'a', name: 'Czynsz', currency: 'PLN', status: 'active' }),
+    subscription({ id: 'b', name: 'Internet', currency: 'PLN', status: 'paused' }),
+    subscription({ id: 'c', name: 'Xbox', currency: 'CZK', status: 'disabled' }),
+    subscription({ id: 'd', name: 'Netflix', currency: 'EUR', status: 'active' }),
+  ]
+  assert.deepEqual(usedCurrenciesWithoutRate(items, 'EUR', ['USD']), [
+    { code: 'PLN', names: ['Czynsz', 'Internet'] },
+    { code: 'CZK', names: ['Xbox'] },
+  ])
+  assert.deepEqual(usedCurrenciesWithoutRate(items, 'EUR', ['PLN', 'CZK']), [])
 })
 
 test('rates are rounded to four decimal places', () => {

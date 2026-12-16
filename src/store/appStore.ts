@@ -9,7 +9,7 @@ import {
   type SubscriptionInput,
 } from '../domain/types.ts'
 import { advanceDate, todayIsoDate } from '../domain/schedule.ts'
-import { roundRate } from '../domain/money.ts'
+import { roundRate, usedCurrenciesWithoutRate } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
   errorMessage,
@@ -154,6 +154,11 @@ const useAppStore = create<AppState>((set, get) => ({
         throw new Error(`Kurs dla ${item.code} po zaokrągleniu do 4 miejsc musi być większy od 0.`)
       }
       wanted.set(item.code, rate)
+    }
+    const missing = usedCurrenciesWithoutRate(get().subscriptions, baseCurrency, [...wanted.keys()])
+    if (missing.length > 0) {
+      const details = missing.map((item) => `${item.code} (${item.names.join(', ')})`).join('; ')
+      throw new Error(`Nie można usunąć kursu dla waluty używanej w pozycjach: ${details}.`)
     }
     const existing = new Map(currentRates.map((rate) => [rate.code, rate]))
     await Promise.all(

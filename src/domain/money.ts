@@ -55,6 +55,22 @@ export const formatMoney = (value: number, currency: Currency): string => {
   }
 }
 
+export const usedCurrenciesWithoutRate = (
+  subscriptions: Subscription[],
+  baseCurrency: Currency,
+  rateCodes: Currency[],
+): Array<{ code: Currency; names: string[] }> => {
+  const known = new Set(rateCodes)
+  const used = new Map<Currency, string[]>()
+  for (const item of subscriptions) {
+    if (item.currency === baseCurrency || known.has(item.currency)) continue
+    const names = used.get(item.currency) ?? []
+    names.push(item.name)
+    used.set(item.currency, names)
+  }
+  return [...used.entries()].map(([code, names]) => ({ code, names }))
+}
+
 export const missingRateCurrencies = (
   subscriptions: Subscription[],
   baseCurrency: Currency,
