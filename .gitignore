@@ -1,0 +1,6 @@
+*.log*
+node_modules
+dist
+.idea
+pb_data
+.vite

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor } from './money.ts'
+import type { CurrencyRate, Subscription } from './types.ts'
+
+const rates: CurrencyRate[] = [
+  { id: '1', user: 'u1', code: 'PLN', rate_to_base: 0.25 },
+  { id: '2', user: 'u1', code: 'USD', rate_to_base: 0.9 },
+]
+
+const subscription = (overrides: Partial<Subscription> = {}): Subscription => ({
+  id: 's1',
+  user: 'u1',
+  name: 'Test',
+  amount: 10,
+  currency: 'EUR',
+  cycle_days: 30,
+  anchor: '',
+  next_payment: '2026-12-20',
+  status: 'active',
+  type: 'subscription',
+  notes: '',
+  lead_days: 7,
+  estimated: false,
+  ...overrides,
+})
+
+test('base currency always has rate 1', () => {
+  assert.equal(rateFor('EUR', 'EUR', rates), 1)
+  assert.equal(rateFor('PLN', 'EUR', rates), 0.25)
+  assert.equal(rateFor('PLN', 'PLN', rates), 1)
+  assert.equal(rateFor('USD', 'PLN', rates), 0.9)
+})
+
+test('missing rate yields null instead of a fake conversion', () => {
+  assert.equal(rateFor('PLN', 'USD', []), null)
+  assert.equal(convertToBase(10, 'PLN', 'USD', []), null)
+  assert.equal(monthlyCostInBase(subscription({ currency: 'PLN', cycle_days: 30 }), 'USD', []), null)
+})
+
+test('monthly cost converts amount to base currency and normalises cycle to 30 days', () => {
+  assert.equal(convertToBase(10, 'PLN', 'EUR', rates), 2.5)
+  assert.equal(monthlyCostInBase(subscription({ amount: 40, currency: 'PLN', cycle_days: 30 }), 'EUR', rates), 10)
+  assert.equal(monthlyCostInBase(subscription({ amount: 120, currency: 'EUR', cycle_days: 365 }), 'EUR', rates), (120 / 365) * 30)
+})
+
+test('active total skips inactive items and reports missing rates', () => {
+  const items = [
+    subscription({ id: 'a', amount: 30, currency: 'EUR', cycle_days: 30 }),
+    subscription({ id: 'b', amount: 10, currency: 'PLN', cycle_days: 30 }),
+    subscription({ id: 'c', amount: 100, currency: 'PLN', cycle_days: 30, status: 'paused' }),
+    subscription({ id: 'd', amount: 60, currency: 'USD', cycle_days: 30 }),
+  ]
+  assert.equal(activeMonthlyTotal(items, 'EUR', rates), 30 + 2.5 + 54)
+  assert.deepEqual(missingRateCurrencies(items, 'EUR', rates.filter((item) => item.code !== 'PLN')), ['PLN'])
+})

@@ -1,0 +1,96 @@
+import type { Subscription } from './types.ts'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const parseIsoDate = (value: string): Date => {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day))
+}
+
+const formatIsoDate = (date: Date): string => date.toISOString().slice(0, 10)
+
+const daysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month, 0)).getUTCDate()
+
+const addDays = (date: Date, days: number): Date => new Date(date.getTime() + days * DAY_MS)
+
+const nextDayOfMonth = (date: Date, day: number): Date => {
+  let year = date.getUTCFullYear()
+  let month = date.getUTCMonth() + 1
+  const candidate = new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))))
+  if (candidate.getTime() <= date.getTime()) {
+    month += 1
+    if (month > 12) {
+      year += 1
+      month = 1
+    }
+    return new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))))
+  }
+  return candidate
+}
+
+const nextQuarterEnd = (date: Date): Date => {
+  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
+  const month = quarter * 3
+  const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0))
+  if (candidate.getTime() > date.getTime()) return candidate
+  if (quarter === 4) return new Date(Date.UTC(date.getUTCFullYear() + 1, 3, 0))
+  return new Date(Date.UTC(date.getUTCFullYear(), (quarter + 1) * 3, 0))
+}
+
+const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
+
+export const isValidAnchor = (anchor: string): boolean => {
+  const value = normalizeAnchor(anchor)
+  if (value === '') return true
+  if (/^\+\s*\d+\s*dni$/.test(value)) return true
+  if (/^koniec kwarta(łu|lu)$/.test(value)) return true
+  const dayMatch = value.match(/^(?:dzień|dzien)\s+(\d+)$/)
+  if (!dayMatch) return false
+  const day = Number(dayMatch[1])
+  return day >= 1 && day <= 31
+}
+
+export const advanceDate = (isoDate: string, cycleDays: number, anchor: string): string => {
+  const date = parseIsoDate(isoDate)
+  const value = normalizeAnchor(anchor)
+
+  const plusMatch = value.match(/^\+\s*(\d+)\s*dni$/)
+  if (plusMatch) return formatIsoDate(addDays(date, Number(plusMatch[1])))
+
+  const dayMatch = value.match(/^(?:dzień|dzien)\s+(\d+)$/)
+  if (dayMatch) return formatIsoDate(nextDayOfMonth(date, Number(dayMatch[1])))
+
+  if (value.startsWith('koniec kwarta')) return formatIsoDate(nextQuarterEnd(date))
+
+  return formatIsoDate(addDays(date, cycleDays))
+}
+
+export const todayIsoDate = (now: Date = new Date()): string => {
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export const daysUntil = (isoDate: string, todayIso: string): number =>
+  Math.round((parseIsoDate(isoDate).getTime() - parseIsoDate(todayIso).getTime()) / DAY_MS)
+
+export const relativePaymentLabel = (days: number): string => {
+  if (days === 0) return 'dziś'
+  if (days === 1) return 'jutro'
+  if (days < 0) return `${-days} ${-days === 1 ? 'dzień' : 'dni'} po terminie`
+  return `za ${days} ${days === 1 ? 'dzień' : 'dni'}`
+}
+
+export const cycleLabel = (cycleDays: number, anchor: string): string => {
+  const cycle = cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
+  const value = anchor.trim()
+  if (value && value.toLowerCase() !== `+${cycleDays} dni`) return `${cycle}, kotwica ${value}`
+  return cycle
+}
+
+export const sortUpcoming = (subscriptions: Subscription[]): Subscription[] =>
+  subscriptions
+    .filter((item) => item.status === 'active' && item.next_payment !== '')
+    .slice()
+    .sort((left, right) => left.next_payment.localeCompare(right.next_payment) || left.name.localeCompare(right.name, 'pl'))
