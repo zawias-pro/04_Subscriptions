@@ -8,7 +8,9 @@ import {
   formatAnchor,
   isValidAnchor,
   parseAnchor,
+  previousDate,
   relativePaymentLabel,
+  simulateOccurrences,
   subtractDays,
 } from './schedule.ts'
 
@@ -77,6 +79,39 @@ test('structured anchors round-trip through the stored format and have UI labels
   assert.equal(anchorLabel('dzień 5'), 'dzień 5 miesiąca')
   assert.equal(anchorLabel('+14 dni'), '+14 dni')
   assert.equal(anchorLabel('koniec kwartału'), 'koniec kwartału')
+})
+
+test('previous date is the inverse of the anchor rules', () => {
+  assert.equal(previousDate('2026-12-20', 14, '+14 dni'), '2026-12-06')
+  assert.equal(previousDate('2027-01-05', 30, 'dzień 5'), '2026-12-05')
+  assert.equal(previousDate('2026-01-20', 30, 'dzień 5'), '2026-01-05')
+  assert.equal(previousDate('2026-03-31', 30, 'dzień 31'), '2026-02-28')
+  assert.equal(previousDate('2027-03-31', 90, 'koniec kwartału'), '2026-12-31')
+  assert.equal(previousDate('2026-10-15', 90, 'koniec kwartału'), '2026-09-30')
+  assert.equal(previousDate('2026-01-31', 30, ''), '2026-01-01')
+  assert.throws(() => previousDate('2026-12-20', 30, 'zła kotwica'), /Nieznana kotwica daty/)
+})
+
+test('simulation returns two occurrences back, the next payment, and six forward', () => {
+  const cycle = simulateOccurrences('2026-12-20', 30, '', 2, 6)
+  assert.equal(cycle.length, 9)
+  assert.deepEqual(cycle.map((item) => item.offset), [-2, -1, 0, 1, 2, 3, 4, 5, 6])
+  assert.equal(cycle[2].date, '2026-12-20')
+  assert.equal(cycle[0].date, '2026-10-21')
+  assert.equal(cycle[8].date, '2027-06-18')
+
+  const anchored = simulateOccurrences('2027-01-05', 30, 'dzień 5', 2, 6)
+  assert.deepEqual(anchored.map((item) => item.date), [
+    '2026-11-05',
+    '2026-12-05',
+    '2027-01-05',
+    '2027-02-05',
+    '2027-03-05',
+    '2027-04-05',
+    '2027-05-05',
+    '2027-06-05',
+    '2027-07-05',
+  ])
 })
 
 test('cycle label shows the anchor only when it changes the schedule', () => {

@@ -5,6 +5,7 @@ import { UpcomingPayments } from './UpcomingPayments.tsx'
 import { PastPayments } from './PastPayments.tsx'
 import { Register } from './Register.tsx'
 import { RatesPanel } from './RatesPanel.tsx'
+import { SubscriptionDetail } from './SubscriptionDetail.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 
 type Tab = 'upcoming' | 'past' | 'register' | 'rates'
@@ -18,11 +19,18 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 const Dashboard = () => {
   const authUser = useAppStore((state) => state.authUser)
+  const subscriptions = useAppStore((state) => state.subscriptions)
   const dataLoaded = useAppStore((state) => state.dataLoaded)
   const error = useAppStore((state) => state.error)
   const clearError = useAppStore((state) => state.clearError)
   const logout = useAppStore((state) => state.logout)
   const [tab, setTab] = useState<Tab>('upcoming')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = selectedId ? subscriptions.find((item) => item.id === selectedId) ?? null : null
+  const selectTab = (nextTab: Tab) => {
+    setSelectedId(null)
+    setTab(nextTab)
+  }
 
   return (
     <div className="min-h-dvh bg-app">
@@ -67,10 +75,10 @@ const Dashboard = () => {
                 <button
                   key={item.id}
                   type="button"
-                  aria-current={tab === item.id ? 'page' : undefined}
-                  onClick={() => setTab(item.id)}
+                  aria-current={!selected && tab === item.id ? 'page' : undefined}
+                  onClick={() => selectTab(item.id)}
                   className={
-                    tab === item.id
+                    !selected && tab === item.id
                       ? 'shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-on-fill shadow-sm sm:px-4'
                       : 'shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-hover hover:text-ink sm:px-4'
                   }
@@ -80,15 +88,21 @@ const Dashboard = () => {
               ))}
             </nav>
 
-            {tab === 'upcoming' ? (
-              <div className="space-y-4">
-                <SummaryCards />
-                <UpcomingPayments />
-              </div>
-            ) : null}
-            {tab === 'past' ? <PastPayments /> : null}
-            {tab === 'register' ? <Register /> : null}
-            {tab === 'rates' ? <RatesPanel /> : null}
+            {selected ? (
+              <SubscriptionDetail subscription={selected} onBack={() => setSelectedId(null)} />
+            ) : (
+              <>
+                {tab === 'upcoming' ? (
+                  <div className="space-y-4">
+                    <SummaryCards />
+                    <UpcomingPayments onSelect={setSelectedId} />
+                  </div>
+                ) : null}
+                {tab === 'past' ? <PastPayments /> : null}
+                {tab === 'register' ? <Register onSelect={setSelectedId} /> : null}
+                {tab === 'rates' ? <RatesPanel /> : null}
+              </>
+            )}
           </>
         )}
       </main>

@@ -37,6 +37,32 @@ const nextQuarterEnd = (date: Date): Date => {
   return new Date(Date.UTC(date.getUTCFullYear(), (quarter + 1) * 3, 0))
 }
 
+const previousDayOfMonth = (date: Date, day: number): Date => {
+  let year = date.getUTCFullYear()
+  let month = date.getUTCMonth() + 1
+  const make = (y: number, m: number): Date =>
+    new Date(Date.UTC(y, m - 1, Math.min(day, daysInMonth(y, m))))
+  let candidate = make(year, month)
+  if (candidate.getTime() >= date.getTime()) {
+    month -= 1
+    if (month < 1) {
+      year -= 1
+      month = 12
+    }
+    candidate = make(year, month)
+  }
+  return candidate
+}
+
+const previousQuarterEnd = (date: Date): Date => {
+  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
+  const month = quarter * 3
+  const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0))
+  if (candidate.getTime() < date.getTime()) return candidate
+  if (quarter === 1) return new Date(Date.UTC(date.getUTCFullYear() - 1, 12, 0))
+  return new Date(Date.UTC(date.getUTCFullYear(), (quarter - 1) * 3, 0))
+}
+
 const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
 
 export type AnchorSpec =
@@ -98,6 +124,45 @@ export const advanceDate = (isoDate: string, cycleDays: number, anchor: string):
   if (spec.kind === 'dayOfMonth') return formatIsoDate(nextDayOfMonth(date, spec.day))
   if (spec.kind === 'quarterEnd') return formatIsoDate(nextQuarterEnd(date))
   return formatIsoDate(addDays(date, cycleDays))
+}
+
+export const previousDate = (isoDate: string, cycleDays: number, anchor: string): string => {
+  if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
+    throw new Error(`Niepoprawny cykl płatności: ${cycleDays}.`)
+  }
+  const date = parseIsoDate(isoDate)
+  const spec = parseAnchor(anchor)
+  if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, -spec.days))
+  if (spec.kind === 'dayOfMonth') return formatIsoDate(previousDayOfMonth(date, spec.day))
+  if (spec.kind === 'quarterEnd') return formatIsoDate(previousQuarterEnd(date))
+  return formatIsoDate(addDays(date, -cycleDays))
+}
+
+export type PaymentOccurrence = {
+  offset: number
+  date: string
+}
+
+export const simulateOccurrences = (
+  isoDate: string,
+  cycleDays: number,
+  anchor: string,
+  back = 2,
+  forward = 6,
+): PaymentOccurrence[] => {
+  const before: PaymentOccurrence[] = []
+  let cursor = isoDate
+  for (let index = 1; index <= back; index++) {
+    cursor = previousDate(cursor, cycleDays, anchor)
+    before.unshift({ offset: -index, date: cursor })
+  }
+  const after: PaymentOccurrence[] = []
+  cursor = isoDate
+  for (let index = 1; index <= forward; index++) {
+    cursor = advanceDate(cursor, cycleDays, anchor)
+    after.push({ offset: index, date: cursor })
+  }
+  return [...before, { offset: 0, date: isoDate }, ...after]
 }
 
 export const todayIsoDate = (now: Date = new Date()): string => {

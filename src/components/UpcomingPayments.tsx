@@ -23,7 +23,11 @@ const relativeClass = (days: number): string => {
   return 'text-ink-2'
 }
 
-const UpcomingPayments = () => {
+type UpcomingPaymentsProps = {
+  onSelect: (id: string) => void
+}
+
+const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
   const rates = useAppStore((state) => state.rates)
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
@@ -85,7 +89,14 @@ const UpcomingPayments = () => {
                       <span className={`text-xs ${relativeClass(days)}`}>{relativePaymentLabel(days)}</span>
                     </td>
                     <td className={tdClass}>
-                      <span className="font-medium">{item.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item.id)}
+                        title="Pokaż szczegóły"
+                        className="text-left font-medium text-accent hover:underline"
+                      >
+                        {item.name}
+                      </button>
                       {item.estimated ? (
                         <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-2">
                           orient.

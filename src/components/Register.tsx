@@ -38,7 +38,11 @@ const monthlyLabel = (item: Subscription, convertedMonthly: number | null, baseC
   return 'brak kursu'
 }
 
-const Register = () => {
+type RegisterProps = {
+  onSelect: (id: string) => void
+}
+
+const Register = ({ onSelect }: RegisterProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
   const rates = useAppStore((state) => state.rates)
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
@@ -133,7 +137,14 @@ const Register = () => {
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} max-w-[300px] whitespace-normal`}>
-                      <div className="font-medium">{item.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item.id)}
+                        title="Pokaż szczegóły"
+                        className="text-left font-medium text-accent hover:underline"
+                      >
+                        {item.name}
+                      </button>
                       {item.notes ? (
                         <div className="truncate text-[11px] text-ink-2" title={item.notes}>
                           {item.notes}
