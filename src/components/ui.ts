@@ -14,10 +14,10 @@ export const secondaryButtonClass =
   'inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink transition hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60'
 
 export const smallButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-7'
+  'inline-flex items-center justify-center rounded-md border border-line-strong bg-surface px-2.5 py-0 text-xs font-medium leading-4 text-ink transition hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60'
 
 export const dangerButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-danger-line bg-surface px-2.5 py-1.5 text-xs font-medium text-danger transition hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-7'
+  'inline-flex items-center justify-center rounded-md border border-danger-line bg-surface px-2.5 py-0 text-xs font-medium leading-4 text-danger transition hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-60'
 
 export const cardClass =
   'rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5'

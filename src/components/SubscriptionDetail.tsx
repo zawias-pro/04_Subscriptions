@@ -24,7 +24,6 @@ import {
   formatDate,
   primaryButtonClass,
   secondaryButtonClass,
-  smallButtonClass,
   tableCardClass,
   tableClass,
   tableRowClass,
@@ -90,7 +89,7 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
         </button>
         <div className="flex items-center gap-2">
           {subscription.status === 'active' && subscription.next_payment && isManualPaymentType(subscription.type) ? (
-            <button type="button" className={smallButtonClass} onClick={() => void pay()} disabled={busy}>
+            <button type="button" className={secondaryButtonClass} onClick={() => void pay()} disabled={busy}>
               {busy ? '...' : 'Zapłacone'}
             </button>
           ) : null}
