@@ -10,12 +10,13 @@ const guardOwnerUpdate = (collection) => {
     if (!auth) {
       throw new ForbiddenError("Brak zalogowanego użytkownika.");
     }
-    const body = e.requestInfo().body;
-    if (body.user && String(body.user) !== auth.id) {
+    const record = e.record;
+    if (!record) {
       throw new ForbiddenError("Nie można zmienić właściciela rekordu.");
     }
-    const original = e.app.findRecordById(collection, e.record.id);
-    if (original.getString("user") !== auth.id) {
+    const originalUser = record.original().getString("user");
+    const nextUser = record.getString("user");
+    if (originalUser !== auth.id || nextUser !== auth.id) {
       throw new ForbiddenError("Nie można zmienić właściciela rekordu.");
     }
     e.next();

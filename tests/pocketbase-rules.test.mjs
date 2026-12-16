@@ -231,6 +231,27 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     assert.equal(pay1.status, 200)
     const pay2 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
     assert.equal(pay2.status, 400)
+
+    const autoSub = await api(
+      '/api/collections/subscriptions/records',
+      { method: 'POST', body: JSON.stringify({ ...subPayload, name: 'Auto batch', next_payment: '2026-12-16 00:00:00.000Z' }) },
+      tokenA,
+    )
+    assert.equal(autoSub.status, 200)
+    const payBatch = pbA.createBatch()
+    payBatch.collection('payments').create({
+      user: userA.id,
+      subscription: autoSub.body.id,
+      name: 'Auto batch',
+      amount: 100,
+      currency: 'EUR',
+      paid_on: '2026-12-16 00:00:00.000Z',
+      scheduled_for: '2026-12-16 00:00:00.000Z',
+    })
+    payBatch.collection('subscriptions').update(autoSub.body.id, { next_payment: '2027-01-15 00:00:00.000Z' })
+    await payBatch.send()
+    const autoAfter = await api(`/api/collections/subscriptions/records/${autoSub.body.id}`, {}, tokenA)
+    assert.equal(autoAfter.body.next_payment, '2027-01-15 00:00:00.000Z')
   } finally {
     server.kill('SIGTERM')
     await wait(500)
