@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor } from './money.ts'
+import { activeMonthlyTotal, convertToBase, missingRateCurrencies, monthlyCostInBase, rateFor, rebaseRates } from './money.ts'
 import type { CurrencyRate, Subscription } from './types.ts'
 
 const rates: CurrencyRate[] = [
@@ -55,4 +55,25 @@ test('active total skips inactive items and reports missing rates', () => {
   assert.deepEqual(missingRateCurrencies(items, 'EUR', rates.filter((item) => item.code !== 'PLN')), ['PLN'])
   const withCustom = [...items, subscription({ id: 'e', currency: 'CZK', status: 'active' })]
   assert.deepEqual(missingRateCurrencies(withCustom, 'EUR', rates), ['CZK'])
+})
+
+test('changing the base currency rebases rates instead of clearing them', () => {
+  const eurRates: CurrencyRate[] = [
+    { id: '1', user: 'u1', code: 'PLN', rate_to_base: 1 / 4.4089 },
+    { id: '2', user: 'u1', code: 'USD', rate_to_base: 4.017 / 4.4089 },
+    { id: '3', user: 'u1', code: 'CZK', rate_to_base: 0.1807 / 4.4089 },
+  ]
+  const rebased = rebaseRates(eurRates, 'EUR', 'PLN')
+  assert.ok(rebased)
+  const byCode = Object.fromEntries(rebased.map((item) => [item.code, item.rate_to_base]))
+  assert.equal(Object.keys(byCode).length, 3)
+  assert.ok(Math.abs(byCode.EUR - 4.4089) < 1e-9)
+  assert.ok(Math.abs(byCode.USD - 4.017) < 1e-9)
+  assert.ok(Math.abs(byCode.CZK - 0.1807) < 1e-9)
+  assert.equal(byCode.PLN, undefined)
+})
+
+test('rebase refuses when the new base has no rate and rates exist', () => {
+  assert.equal(rebaseRates(rates.filter((item) => item.code !== 'PLN'), 'EUR', 'PLN'), null)
+  assert.deepEqual(rebaseRates([], 'EUR', 'PLN'), [])
 })

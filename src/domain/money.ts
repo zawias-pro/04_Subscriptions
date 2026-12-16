@@ -24,6 +24,27 @@ export const activeMonthlyTotal = (subscriptions: Subscription[], baseCurrency: 
     .filter((item) => item.status === 'active')
     .reduce((sum, item) => sum + (monthlyCostInBase(item, baseCurrency, rates) ?? 0), 0)
 
+export const rebaseRates = (
+  rates: CurrencyRate[],
+  fromBase: Currency,
+  toBase: Currency,
+): Array<{ code: Currency; rate_to_base: number }> | null => {
+  if (fromBase === toBase) {
+    return rates.map((rate) => ({ code: rate.code, rate_to_base: rate.rate_to_base }))
+  }
+  const toBaseRate = rateFor(toBase, fromBase, rates)
+  if (toBaseRate === null) return rates.length === 0 ? [] : null
+  const byCode = new Map<Currency, number>()
+  for (const rate of rates) byCode.set(rate.code, rate.rate_to_base)
+  byCode.set(fromBase, 1)
+  const result: Array<{ code: Currency; rate_to_base: number }> = []
+  for (const [code, rate] of byCode) {
+    if (code === toBase) continue
+    result.push({ code, rate_to_base: rate / toBaseRate })
+  }
+  return result
+}
+
 export const formatMoney = (value: number, currency: Currency): string => {
   try {
     return new Intl.NumberFormat('pl-PL', { style: 'currency', currency }).format(value)

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_BASE_CURRENCY, isCurrencyCode, type Currency, type CurrencyRate, type Subscription, type SubscriptionInput } from '../domain/types.ts'
 import { advanceDate } from '../domain/schedule.ts'
+import { rebaseRates } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
   errorMessage,
@@ -124,12 +125,35 @@ const useAppStore = create<AppState>((set, get) => ({
   setBaseCurrency: async (currency) => {
     const user = get().authUser
     if (!user) throw new Error('Brak zalogowanego użytkownika.')
-    if ((user.base_currency ?? DEFAULT_BASE_CURRENCY) === currency) return
-    await pb.collection('users').update(user.id, { base_currency: currency })
+    const fromBase = user.base_currency ?? DEFAULT_BASE_CURRENCY
+    if (fromBase === currency) return
     const rates = get().rates
-    await Promise.all(rates.map((rate) => pb.collection('currency_rates').delete(rate.id)))
+    const rebased = rebaseRates(rates, fromBase, currency)
+    if (rebased === null) {
+      throw new Error(`Najpierw ustaw kurs dla ${currency} w panelu Kursy walut, potem zmień walutę bazową.`)
+    }
+    const existing = new Map(rates.map((rate) => [rate.code, rate]))
+    const wanted = new Map(rebased.map((rate) => [rate.code, rate.rate_to_base]))
+    await Promise.all(
+      rates
+        .filter((rate) => !wanted.has(rate.code))
+        .map((rate) => pb.collection('currency_rates').delete(rate.id)),
+    )
+    for (const item of rebased) {
+      const current = existing.get(item.code)
+      if (current && current.code !== currency) {
+        await pb.collection('currency_rates').update(current.id, { rate_to_base: item.rate_to_base })
+      } else {
+        await pb.collection('currency_rates').create({
+          user: user.id,
+          code: item.code,
+          rate_to_base: item.rate_to_base,
+        })
+      }
+    }
+    await pb.collection('users').update(user.id, { base_currency: currency })
     await pb.collection('users').authRefresh()
-    set({ authUser: pb.authStore.record as AuthUser, rates: [], error: null })
+    await get().loadData()
   },
 
   saveRate: async (code, rate) => {
