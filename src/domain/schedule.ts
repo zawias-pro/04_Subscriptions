@@ -211,24 +211,6 @@ export const nextPaymentAfterPaid = (
   return { nextPayment, skipped }
 }
 
-export const duePaymentOccurrences = (
-  isoDate: string,
-  cycleDays: number,
-  anchor: string,
-  todayIso: string,
-): { occurrences: string[]; nextPayment: string } => {
-  parseIsoDate(todayIso)
-  let cursor = isoDate
-  parseIsoDate(cursor)
-  const occurrences: string[] = []
-  while (daysUntil(cursor, todayIso) <= 0) {
-    occurrences.push(cursor)
-    cursor = advanceDate(cursor, cycleDays, anchor)
-    if (occurrences.length > 1000) throw new Error('Nie można wyznaczyć kolejnych terminów płatności.')
-  }
-  return { occurrences, nextPayment: cursor }
-}
-
 export type PaymentOccurrence = {
   offset: number
   date: string

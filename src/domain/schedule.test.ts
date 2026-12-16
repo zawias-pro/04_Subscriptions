@@ -5,7 +5,6 @@ import {
   anchorLabel,
   cycleLabel,
   daysUntil,
-  duePaymentOccurrences,
   effectiveCycleDays,
   formatAnchor,
   isDateAlignedWithAnchor,
@@ -157,25 +156,6 @@ test('date alignment with anchor rejects dates outside the anchor grid', () => {
   assert.equal(isDateAlignedWithAnchor('2026-12-31', 'koniec kwartału'), true)
   assert.equal(isDateAlignedWithAnchor('2026-10-15', 'koniec kwartału'), false)
   assert.equal(isDateAlignedWithAnchor('2026-02-31', 'dzień 5'), false)
-})
-
-test('automatic due occurrences include every due cycle through today and leave the next in the future', () => {
-  assert.deepEqual(duePaymentOccurrences('2026-12-16', 30, '', '2026-12-16'), {
-    occurrences: ['2026-12-16'],
-    nextPayment: '2027-01-15',
-  })
-  assert.deepEqual(duePaymentOccurrences('2026-10-16', 30, '', '2026-12-16'), {
-    occurrences: ['2026-10-16', '2026-11-15', '2026-12-15'],
-    nextPayment: '2027-01-14',
-  })
-  assert.deepEqual(duePaymentOccurrences('2026-12-20', 30, '', '2026-12-16'), {
-    occurrences: [],
-    nextPayment: '2026-12-20',
-  })
-  assert.deepEqual(duePaymentOccurrences('2027-01-05', 30, 'dzień 5', '2027-01-05'), {
-    occurrences: ['2027-01-05'],
-    nextPayment: '2027-02-05',
-  })
 })
 
 test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {

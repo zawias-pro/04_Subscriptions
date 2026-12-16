@@ -10,7 +10,7 @@ import {
   type Subscription,
   type SubscriptionInput,
 } from '../domain/types.ts'
-import { duePaymentOccurrences, nextPaymentAfterPaid, todayIsoDate } from '../domain/schedule.ts'
+import { nextPaymentAfterPaid, todayIsoDate } from '../domain/schedule.ts'
 import { roundRate, usedCurrenciesWithoutRate } from '../domain/money.ts'
 import { pb } from '../lib/pocketbase.ts'
 import {
@@ -76,50 +76,6 @@ const normalizeBaseCurrency = async (client: PocketBase, user: AuthUser): Promis
   await client.collection('users').update(user.id, { base_currency: DEFAULT_BASE_CURRENCY })
   await client.collection('users').authRefresh()
   return client.authStore.record as AuthUser
-}
-
-const isAutomaticDue = (item: Subscription, today: string): boolean =>
-  item.status === 'active' &&
-  !isManualPaymentType(item.type) &&
-  item.next_payment !== '' &&
-  item.next_payment <= today
-
-const processAutoPayments = async (
-  client: PocketBase,
-  subscriptions: Subscription[],
-  today: string,
-): Promise<boolean> => {
-  const due = subscriptions.filter((item) => isAutomaticDue(item, today))
-  if (due.length === 0) return false
-  const batch = client.createBatch()
-  for (const item of due) {
-    const { occurrences, nextPayment } = duePaymentOccurrences(
-      item.next_payment,
-      item.cycle_days,
-      item.anchor,
-      today,
-    )
-    for (const scheduledFor of occurrences) {
-      batch.collection('payments').create({
-        user: item.user,
-        subscription: item.id,
-        name: item.name,
-        amount: item.amount,
-        currency: item.currency,
-        paid_on: isoDateToPb(scheduledFor),
-        scheduled_for: isoDateToPb(scheduledFor),
-      })
-    }
-    batch.collection('subscriptions').update(item.id, { next_payment: isoDateToPb(nextPayment) })
-  }
-  try {
-    await batch.send()
-  } catch (error) {
-    if (errorStatus(error) !== 400) throw error
-    const fresh = await client.collection('subscriptions').getFullList<SubscriptionRecord>({ sort: 'name' })
-    if (fresh.map(toSubscription).some((item) => isAutomaticDue(item, today))) throw error
-  }
-  return true
 }
 
 const createAppStore = (client: PocketBase) => {
@@ -191,24 +147,11 @@ const createAppStore = (client: PocketBase) => {
         client.collection('payments').getFullList<PaymentRecord>({ sort: '-paid_on' }),
       ])
       if (generation !== loadGeneration) return
-      let subscriptions = subscriptionRecords.map(toSubscription)
-      let payments = paymentRecords.map(toPayment)
-      const processed = await processAutoPayments(client, subscriptions, todayIsoDate())
-      if (generation !== loadGeneration) return
-      if (processed) {
-        const [updatedSubscriptions, updatedPayments] = await Promise.all([
-          client.collection('subscriptions').getFullList<SubscriptionRecord>({ sort: 'name' }),
-          client.collection('payments').getFullList<PaymentRecord>({ sort: '-paid_on' }),
-        ])
-        if (generation !== loadGeneration) return
-        subscriptions = updatedSubscriptions.map(toSubscription)
-        payments = updatedPayments.map(toPayment)
-      }
       set({
         authUser: user,
-        subscriptions,
+        subscriptions: subscriptionRecords.map(toSubscription),
         rates: rateRecords.map(toCurrencyRate),
-        payments,
+        payments: paymentRecords.map(toPayment),
         dataLoaded: true,
         error: null,
       })

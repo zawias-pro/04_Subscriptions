@@ -222,40 +222,17 @@ test('markPaid leaves state untouched when the batch fails', async () => {
   assert.equal(fake.directWrites, 0)
 })
 
-test('loadData auto-pays due automatic subscriptions and advances their next date', async () => {
+test('loadData does not auto-pay; the server cron owns automatic settlement', async () => {
   const today = todayIsoDate()
-  const expectedNext = advanceDate(today, 30, '')
   const fake = makeFake({ user, subscriptions: [subscriptionRecord({ next_payment: `${today} 00:00:00.000Z` })] })
   const store = createAppStore(fake.client)
 
   await store.getState().loadData()
 
-  assert.equal(fake.batchSends, 1)
+  assert.equal(fake.batchSends, 0)
   assert.equal(fake.directWrites, 0)
-  assert.deepEqual(fake.batchCalls, [
-    {
-      collection: 'payments',
-      action: 'create',
-      data: {
-        user: 'u1',
-        subscription: 'sub1',
-        name: 'Netflix',
-        amount: 100,
-        currency: 'EUR',
-        paid_on: `${today} 00:00:00.000Z`,
-        scheduled_for: `${today} 00:00:00.000Z`,
-      },
-    },
-    {
-      collection: 'subscriptions',
-      action: 'update',
-      id: 'sub1',
-      data: { next_payment: `${expectedNext} 00:00:00.000Z` },
-    },
-  ])
-  assert.equal(store.getState().subscriptions[0].next_payment, expectedNext)
-  assert.equal(store.getState().payments.length, 1)
-  assert.equal(store.getState().payments[0].scheduled_for, today)
+  assert.equal(store.getState().subscriptions[0].next_payment, today)
+  assert.equal(store.getState().payments.length, 0)
 })
 
 test('manual payments wait for a person and automatic subscriptions reject the manual button', async () => {
