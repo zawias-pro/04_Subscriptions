@@ -1,9 +1,22 @@
 import { useState } from 'react'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
-import { STATUSES, STATUS_LABELS, TYPE_LABELS, type Status, type Subscription } from '../domain/types.ts'
+import {
+  DEFAULT_BASE_CURRENCY,
+  STATUSES,
+  STATUS_LABELS,
+  TYPE_LABELS,
+  type Status,
+  type Subscription,
+} from '../domain/types.ts'
 import { formatMoney } from '../domain/money.ts'
 import { cycleLabel } from '../domain/schedule.ts'
+import {
+  sortRegister,
+  type RegisterSort,
+  type RegisterSortKey,
+  type SortDirection,
+} from '../domain/registerSort.ts'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
 import {
   badgeClass,
@@ -21,23 +34,76 @@ import {
 
 type StatusFilter = 'all' | Status
 
+type SortHeaderProps = {
+  label: string
+  sortKey: RegisterSortKey
+  activeKey: RegisterSortKey
+  direction: SortDirection
+  onSort: (key: RegisterSortKey) => void
+  align?: 'left' | 'right'
+  title?: string
+  className?: string
+}
+
+const SortHeader = ({
+  label,
+  sortKey,
+  activeKey,
+  direction,
+  onSort,
+  align = 'left',
+  title,
+  className = '',
+}: SortHeaderProps) => {
+  const active = sortKey === activeKey
+  let ariaSort: 'ascending' | 'descending' | 'none' = 'none'
+  let indicator = '↕'
+  if (active) {
+    ariaSort = direction === 'asc' ? 'ascending' : 'descending'
+    indicator = direction === 'asc' ? '▲' : '▼'
+  }
+  return (
+    <th className={`${thClass} ${className}`} aria-sort={ariaSort}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        title={title ?? `Sortuj po: ${label}`}
+        className={`inline-flex w-full cursor-pointer items-center gap-1 text-left uppercase text-inherit transition hover:text-ink ${align === 'right' ? 'justify-end' : ''}`}
+      >
+        {label}
+        <span aria-hidden="true" className={`text-[10px] ${active ? 'text-accent' : 'text-ink-3'}`}>
+          {indicator}
+        </span>
+      </button>
+    </th>
+  )
+}
+
 type RegisterProps = {
   onSelect: (id: string) => void
 }
 
 const Register = ({ onSelect }: RegisterProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
+  const rates = useAppStore((state) => state.rates)
+  const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const deleteSubscription = useAppStore((state) => state.deleteSubscription)
   const [filter, setFilter] = useState<StatusFilter>('all')
+  const [sort, setSort] = useState<RegisterSort>({ key: 'name', direction: 'asc' })
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Subscription | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const filtered = subscriptions
-    .filter((item) => filter === 'all' || item.status === filter)
-    .slice()
-    .sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const filtered = subscriptions.filter((item) => filter === 'all' || item.status === filter)
+  const rows = sortRegister(filtered, sort, baseCurrency, rates)
+  const toggleSort = (key: RegisterSortKey) => {
+    setSort((current) =>
+      current.key === key
+        ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: 'asc' },
+    )
+  }
 
   const openNew = () => {
     setEditing(null)
@@ -103,17 +169,59 @@ const Register = ({ onSelect }: RegisterProps) => {
           <table className={tableClass}>
             <thead>
               <tr>
-                <th className={thClass}>Nazwa</th>
-                <th className={`${thClass} text-right`}>Kwota</th>
-                <th className={`${thClass} hidden md:table-cell`}>Cykl</th>
-                <th className={`${thClass} hidden sm:table-cell`}>Następna</th>
-                <th className={thClass}>Status</th>
-                <th className={`${thClass} hidden md:table-cell`}>Typ</th>
+                <SortHeader
+                  label="Nazwa"
+                  sortKey="name"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                />
+                <SortHeader
+                  label="Kwota"
+                  sortKey="amount"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                  align="right"
+                  className="text-right"
+                  title="Sortuj po kwocie w walucie bazowej"
+                />
+                <SortHeader
+                  label="Cykl"
+                  sortKey="cycle"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                  className="hidden md:table-cell"
+                />
+                <SortHeader
+                  label="Następna"
+                  sortKey="next_payment"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                  className="hidden sm:table-cell"
+                />
+                <SortHeader
+                  label="Status"
+                  sortKey="status"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                />
+                <SortHeader
+                  label="Typ"
+                  sortKey="type"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                  className="hidden md:table-cell"
+                />
                 <th className={`${thClass} text-right`}>Akcje</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item) => {
+              {rows.map((item) => {
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={tdClass}>
