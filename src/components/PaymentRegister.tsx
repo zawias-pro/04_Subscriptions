@@ -92,7 +92,7 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
               {sorted.map((item) => {
                 const subscription = item.subscription
                   ? subscriptions.find((entry) => entry.id === item.subscription)
-                  : undefined
+                  : subscriptions.find((entry) => entry.name === item.name)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
