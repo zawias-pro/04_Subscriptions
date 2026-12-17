@@ -483,6 +483,30 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       .sort()
     assert.deepEqual(overduePayments, [-75, -45, -15].map((days) => shiftDays(warsawToday, days)))
 
+    const payLogs = await api(
+      `/api/collections/action_log/records?perPage=50&sort=created&filter=${encodeURIComponent(`entity = "payment_event" && entity_id = "${pay1.body.id}"`)}`,
+      {},
+      tokenA,
+    )
+    assert.equal(payLogs.status, 200, JSON.stringify(payLogs.body))
+    assert.deepEqual(
+      payLogs.body.items.map((item) => item.action),
+      ['create', 'update', 'delete'],
+    )
+    assert.equal(JSON.parse(payLogs.body.items[0].after_json).name, 'Netflix')
+    assert.equal(JSON.parse(payLogs.body.items[1].before_json).amount, 100)
+    assert.equal(JSON.parse(payLogs.body.items[1].after_json).amount, 150)
+    const logsB = await api('/api/collections/action_log/records?perPage=50', {}, tokenB)
+    assert.equal(logsB.status, 200)
+    assert.ok(logsB.body.items.every((item) => item.user === userB.id))
+    const payLogsB = await api(
+      `/api/collections/action_log/records?perPage=50&filter=${encodeURIComponent(`entity_id = "${pay1.body.id}"`)}`,
+      {},
+      tokenB,
+    )
+    assert.equal(payLogsB.status, 200)
+    assert.equal(payLogsB.body.items.length, 0)
+
     const cronAgain = await api('/api/crons/auto_pay_subscriptions', { method: 'POST' }, admin)
     assert.equal(cronAgain.status, 204)
     await wait(500)

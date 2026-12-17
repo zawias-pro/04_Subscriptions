@@ -140,11 +140,13 @@ test('remote MCP authenticates with a personal token and exposes account actions
       'delete_subscription',
       'get_subscription',
       'get_summary',
+      'list_action_log',
       'list_payments',
       'list_rates',
       'list_subscriptions',
       'list_upcoming',
       'mark_paid',
+      'revert_action',
       'save_rates',
       'update_payment',
       'update_subscription',
@@ -182,6 +184,49 @@ test('remote MCP authenticates with a personal token and exposes account actions
     assert.equal(createdSub.isError, false, createdSub.text)
     assert.equal(createdSub.data.subscription.name, 'Netflix')
     assert.equal(createdSub.data.subscription.next_payment, futureFirst)
+
+    const createdLog = await callTool('list_action_log', {
+      entity: 'payment',
+      entity_id: createdSub.data.subscription.id,
+    })
+    assert.equal(createdLog.isError, false, createdLog.text)
+    assert.equal(createdLog.data.action_log.length, 1)
+    assert.equal(createdLog.data.action_log[0].action, 'create')
+    assert.equal(createdLog.data.action_log[0].before, null)
+    assert.equal(createdLog.data.action_log[0].after.name, 'Netflix')
+
+    const changedSub = await callTool('update_subscription', {
+      id: createdSub.data.subscription.id,
+      name: 'Netflix',
+      amount: 70,
+      currency: 'PLN',
+      cycle_days: 30,
+      anchor: '',
+      next_payment: futureFirst,
+      status: 'active',
+      type: 'subscription',
+      notes: '',
+      lead_days: 7,
+      estimated: false,
+    })
+    assert.equal(changedSub.isError, false, changedSub.text)
+    assert.equal(changedSub.data.subscription.amount, 70)
+    const changedLogs = await callTool('list_action_log', {
+      entity: 'payment',
+      entity_id: createdSub.data.subscription.id,
+    })
+    assert.equal(changedLogs.isError, false, changedLogs.text)
+    assert.equal(changedLogs.data.action_log[0].action, 'update')
+    assert.equal(changedLogs.data.action_log[0].before.amount, 50)
+    assert.equal(changedLogs.data.action_log[0].after.amount, 70)
+    const revertedChange = await callTool('revert_action', { id: changedLogs.data.action_log[0].id })
+    assert.equal(revertedChange.isError, false, revertedChange.text)
+    const revertedSub = await callTool('get_subscription', { id: createdSub.data.subscription.id })
+    assert.equal(revertedSub.isError, false, revertedSub.text)
+    assert.equal(revertedSub.data.subscription.amount, 50)
+    const staleRevert = await callTool('revert_action', { id: changedLogs.data.action_log[0].id })
+    assert.equal(staleRevert.isError, true)
+    assert.match(staleRevert.text, /zmienił się/)
 
     const createdInvoice = await callTool('create_subscription', {
       name: 'Faktura',
@@ -305,6 +350,19 @@ test('remote MCP authenticates with a personal token and exposes account actions
 
     const deletedPayment = await callTool('delete_payment', { id: paymentId })
     assert.equal(deletedPayment.isError, false, deletedPayment.text)
+    const deletedPaymentLogs = await callTool('list_action_log', {
+      entity: 'payment_event',
+      entity_id: paymentId,
+    })
+    assert.equal(deletedPaymentLogs.isError, false, deletedPaymentLogs.text)
+    const deleteEntry = deletedPaymentLogs.data.action_log.find((item) => item.action === 'delete')
+    assert.ok(deleteEntry)
+    const restoredPayment = await callTool('revert_action', { id: deleteEntry.id })
+    assert.equal(restoredPayment.isError, false, restoredPayment.text)
+    const restoredPayments = await callTool('list_payments')
+    assert.equal(restoredPayments.isError, false, restoredPayments.text)
+    assert.ok(restoredPayments.data.payments.some((item) => item.id === paymentId))
+
     const deletedSub = await callTool('delete_subscription', { id: createdSub.data.subscription.id })
     assert.equal(deletedSub.isError, false, deletedSub.text)
 

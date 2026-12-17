@@ -38,6 +38,18 @@ export const formatDate = (iso: string): string =>
     new Date(`${iso}T00:00:00Z`),
   )
 
+export const formatDateTime = (value: string): string => {
+  const iso = value.includes('T') ? value : value.replace(' ', 'T')
+  return new Intl.DateTimeFormat('pl-PL', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Warsaw',
+  }).format(new Date(iso))
+}
+
 export const badgeClass = (status: Status): string => {
   if (status === 'active') return 'bg-success-soft text-success'
   if (status === 'paused') return 'bg-warning-soft text-warning'

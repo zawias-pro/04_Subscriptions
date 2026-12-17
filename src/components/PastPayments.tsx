@@ -6,9 +6,10 @@ import { formatDate, tableCardClass, tableClass, tableRowClass, tdClass, thClass
 
 type PastPaymentsProps = {
   onSelect: (id: string) => void
+  onSelectPaymentEvent: (id: string) => void
 }
 
-const PastPayments = ({ onSelect }: PastPaymentsProps) => {
+const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => {
   const payments = useAppStore((state) => state.payments)
   const subscriptions = useAppStore((state) => state.subscriptions)
   const today = todayIsoDate()
@@ -21,12 +22,12 @@ const PastPayments = ({ onSelect }: PastPaymentsProps) => {
   return (
     <section className={tableCardClass}>
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-3 py-2">
-        <h2 className="text-sm font-semibold text-ink">Przeszłe płatności</h2>
-        <span className="text-xs text-ink-2">ostatnie 30 dni, {recent.length} pozycji</span>
+        <h2 className="text-sm font-semibold text-ink">Ostatnie zdarzenia płatności</h2>
+        <span className="text-xs text-ink-2">ostatnie 30 dni, {recent.length} zdarzeń</span>
       </div>
       {recent.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-ink-2">
-          Brak opłaconych pozycji z ostatnich 30 dni. Kliknij „Zapłacone” przy nadchodzącej płatności.
+          Brak zdarzeń płatności z ostatnich 30 dni. Kliknij „Zapłacone” przy nadchodzącej płatności.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -44,7 +45,16 @@ const PastPayments = ({ onSelect }: PastPaymentsProps) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
                 return (
                   <tr key={item.id} className={tableRowClass}>
-                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
+                    <td className={`${tdClass} tabular-nums`}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPaymentEvent(item.id)}
+                        title="Pokaż zdarzenie płatności"
+                        className="font-medium text-accent hover:underline"
+                      >
+                        {formatDate(item.paid_on)}
+                      </button>
+                    </td>
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
                     </td>
@@ -53,7 +63,7 @@ const PastPayments = ({ onSelect }: PastPaymentsProps) => {
                         <button
                           type="button"
                           onClick={() => onSelect(subscription.id)}
-                          title="Pokaż szczegóły"
+                          title="Pokaż płatność"
                           className="text-left font-medium text-accent hover:underline"
                         >
                           {item.name}

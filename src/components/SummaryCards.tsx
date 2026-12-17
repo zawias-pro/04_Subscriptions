@@ -39,7 +39,7 @@ const SummaryCards = () => {
       </div>
       {missing.length > 0 ? (
         <p className="rounded-xl border border-warning-line bg-warning-soft px-3 py-2 text-sm text-warning">
-          Brak kursu dla: {missing.join(', ')}. Pozycje w tych walutach nie są wliczane do kosztu w {baseCurrency}, dopóki
+          Brak kursu dla: {missing.join(', ')}. Płatności w tych walutach nie są wliczane do kosztu w {baseCurrency}, dopóki
           nie wpiszesz kursu.
         </p>
       ) : null}

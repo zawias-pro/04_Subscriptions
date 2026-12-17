@@ -18,32 +18,28 @@ import {
 
 type PaymentRegisterProps = {
   onSelect: (id: string) => void
+  onSelectPaymentEvent: (id: string) => void
 }
 
-const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
+const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProps) => {
   const payments = useAppStore((state) => state.payments)
   const subscriptions = useAppStore((state) => state.subscriptions)
   const deletePayment = useAppStore((state) => state.deletePayment)
   const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Payment | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const sorted = payments
     .slice()
     .sort((left, right) => right.paid_on.localeCompare(left.paid_on) || left.name.localeCompare(right.name, 'pl'))
 
-  const openNew = () => {
-    setEditing(null)
-    setFormOpen(true)
-  }
-
-  const openEdit = (item: Payment) => {
-    setEditing(item)
-    setFormOpen(true)
-  }
-
   const remove = async (item: Payment) => {
-    if (!window.confirm(`Usunąć płatność „${item.name}” z ${formatDate(item.paid_on)}?`)) return
+    if (
+      !window.confirm(
+        `Usunąć zdarzenie płatności „${item.name}” z ${formatDate(item.paid_on)}?`,
+      )
+    ) {
+      return
+    }
     setActionError(null)
     setBusyId(item.id)
     try {
@@ -59,11 +55,15 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
     <section className={tableCardClass}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold text-ink">Rejestr płatności</h2>
-          <span className="text-xs text-ink-2">{sorted.length} płatności</span>
+          <h2 className="text-sm font-semibold text-ink">Zdarzenia płatności</h2>
+          <span className="text-xs text-ink-2">{sorted.length} zdarzeń</span>
         </div>
-        <button type="button" className={`${primaryButtonClass} px-3 py-1.5 text-xs`} onClick={openNew}>
-          Dodaj płatność
+        <button
+          type="button"
+          className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
+          onClick={() => setFormOpen(true)}
+        >
+          Dodaj zdarzenie płatności
         </button>
       </div>
 
@@ -73,8 +73,8 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
 
       {sorted.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-ink-2">
-          Brak płatności w rejestrze. Płatności subskrypcji zapisuje automatycznie cron, a faktury i opłaty roczne
-          dodajesz ręcznie.
+          Brak zdarzeń płatności. Zdarzenia płatności subskrypcji zapisuje automatycznie cron, a faktury i opłaty
+          roczne dodajesz ręcznie.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -93,7 +93,16 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
                 return (
                   <tr key={item.id} className={tableRowClass}>
-                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.paid_on)}</td>
+                    <td className={`${tdClass} tabular-nums`}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectPaymentEvent(item.id)}
+                        title="Pokaż zdarzenie płatności"
+                        className="font-medium text-accent hover:underline"
+                      >
+                        {formatDate(item.paid_on)}
+                      </button>
+                    </td>
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
                     </td>
@@ -102,7 +111,7 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
                         <button
                           type="button"
                           onClick={() => onSelect(subscription.id)}
-                          title="Pokaż szczegóły"
+                          title="Pokaż płatność"
                           className="text-left font-medium text-accent hover:underline"
                         >
                           {item.name}
@@ -116,8 +125,12 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
                     </td>
                     <td className={`${tdClass} text-right`}>
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <button type="button" className={smallButtonClass} onClick={() => openEdit(item)}>
-                          Edytuj
+                        <button
+                          type="button"
+                          className={smallButtonClass}
+                          onClick={() => onSelectPaymentEvent(item.id)}
+                        >
+                          Szczegóły
                         </button>
                         <button
                           type="button"
@@ -137,7 +150,7 @@ const PaymentRegister = ({ onSelect }: PaymentRegisterProps) => {
         </div>
       )}
 
-      {formOpen ? <PaymentFormModal payment={editing} onClose={() => setFormOpen(false)} /> : null}
+      {formOpen ? <PaymentFormModal onClose={() => setFormOpen(false)} /> : null}
     </section>
   )
 }

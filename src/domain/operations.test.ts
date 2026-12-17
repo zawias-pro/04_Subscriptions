@@ -83,5 +83,5 @@ test('payment validation trims the name and rejects invalid dates', () => {
   assert.throws(() => normalizePaymentInput({ ...payment, paid_on: '2026-02-30' }), /datę opłacenia/)
   assert.throws(() => normalizePaymentInput({ ...payment, scheduled_for: '' }), /datę terminu/)
   assert.throws(() => normalizePaymentInput({ ...payment, scheduled_for: 'nie-data' }), /datę terminu/)
-  assert.throws(() => normalizePaymentInput({ ...payment, name: '   ' }), /Nazwa płatności/)
+  assert.throws(() => normalizePaymentInput({ ...payment, name: '   ' }), /Nazwa zdarzenia płatności/)
 })

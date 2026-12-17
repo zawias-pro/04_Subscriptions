@@ -1,10 +1,13 @@
 import type PocketBase from 'pocketbase'
+import { z } from 'zod'
 import {
   DEFAULT_BASE_CURRENCY,
   STATUSES,
   SUBSCRIPTION_TYPES,
   isCurrencyCode,
   isManualPaymentType,
+  type ActionLogEntry,
+  type ActionLogSnapshot,
   type Currency,
   type CurrencyRate,
   type Payment,
@@ -24,6 +27,7 @@ import {
 } from './schedule.ts'
 import { roundRate, usedCurrenciesWithoutRate } from './money.ts'
 import {
+  errorStatus,
   isoDateToPb,
   toCurrencyRate,
   toPayment,
@@ -42,7 +46,7 @@ export type PaidResult = {
 export type PastDuePolicy = 'generate' | 'skip'
 
 const pastDueErrorMessage =
-  'Pozycja byłaby aktywną subskrypcją z zaległym terminem. Wybierz past_due: "skip" (przenieś termin na przyszłość bez zaległych płatności) albo "generate" (zostaw termin i wygeneruj zaległe płatności).'
+  'Aktywna płatność typu subskrypcja z zaległym terminem wymaga decyzji. Wybierz past_due: "skip" (przenieś termin na przyszłość bez zaległych płatności) albo "generate" (zostaw termin i wygeneruj zaległe zdarzenia płatności).'
 
 export const needsPastDueDecision = (
   previous: Pick<Subscription, 'type' | 'status' | 'next_payment'> | null,
@@ -81,10 +85,10 @@ export type SettingsResult = {
 }
 
 export const normalizeSubscriptionInput = (input: SubscriptionInput): SubscriptionInput => {
-  if (!input.name.trim()) throw new Error('Nazwa pozycji jest wymagana.')
-  if (input.name.trim().length > 200) throw new Error('Nazwa pozycji może mieć maksymalnie 200 znaków.')
+  if (!input.name.trim()) throw new Error('Nazwa płatności jest wymagana.')
+  if (input.name.trim().length > 200) throw new Error('Nazwa płatności może mieć maksymalnie 200 znaków.')
   if (!Number.isFinite(input.amount) || input.amount < 0.01) {
-    throw new Error('Kwota pozycji musi wynosić co najmniej 0,01.')
+    throw new Error('Kwota płatności musi wynosić co najmniej 0,01.')
   }
   if (!isCurrencyCode(input.currency)) throw new Error('Niepoprawny kod waluty.')
   if (!Number.isInteger(input.cycle_days) || input.cycle_days < 1 || input.cycle_days > 3660) {
@@ -101,10 +105,10 @@ export const normalizeSubscriptionInput = (input: SubscriptionInput): Subscripti
     throw new Error(`Data musi być zgodna z kotwicą: ${anchorLabel(anchor)}.`)
   }
   if (!(STATUSES as readonly string[]).includes(input.status)) {
-    throw new Error('Niepoprawny status pozycji.')
+    throw new Error('Niepoprawny status płatności.')
   }
   if (!(SUBSCRIPTION_TYPES as readonly string[]).includes(input.type)) {
-    throw new Error('Niepoprawny typ pozycji.')
+    throw new Error('Niepoprawny typ płatności.')
   }
   if (!Number.isInteger(input.lead_days) || input.lead_days < 0 || input.lead_days > 3660) {
     throw new Error('Wyprzedzenie musi być liczbą całkowitą od 0 do 3660 dni.')
@@ -136,10 +140,10 @@ const subscriptionPayload = (input: SubscriptionInput) => ({
 
 export const normalizePaymentInput = (input: PaymentUpdateInput): PaymentUpdateInput => {
   const name = input.name.trim()
-  if (!name) throw new Error('Nazwa płatności jest wymagana.')
-  if (name.length > 200) throw new Error('Nazwa płatności może mieć maksymalnie 200 znaków.')
+  if (!name) throw new Error('Nazwa zdarzenia płatności jest wymagana.')
+  if (name.length > 200) throw new Error('Nazwa zdarzenia płatności może mieć maksymalnie 200 znaków.')
   if (!Number.isFinite(input.amount) || input.amount < 0.01) {
-    throw new Error('Kwota płatności musi wynosić co najmniej 0,01.')
+    throw new Error('Kwota zdarzenia płatności musi wynosić co najmniej 0,01.')
   }
   if (!isCurrencyCode(input.currency)) throw new Error('Niepoprawny kod waluty.')
   if (!isValidIsoDate(input.paid_on)) throw new Error('Podaj poprawną datę opłacenia.')
@@ -217,7 +221,7 @@ export const markPaidOperation = async (
   if (!isManualPaymentType(item.type)) {
     throw new Error('Subskrypcje są oznaczane jako zapłacone automatycznie w terminie.')
   }
-  if (!item.next_payment) throw new Error('Pozycja nie ma daty następnej płatności.')
+  if (!item.next_payment) throw new Error('Płatność nie ma daty następnej płatności.')
   if (!isValidIsoDate(paidOn)) throw new Error('Podaj poprawną datę opłacenia.')
   const { nextPayment, skipped } = nextPaymentAfterPaid(item.next_payment, item.cycle_days, item.anchor, paidOn)
   const batch = client.createBatch()
@@ -242,11 +246,13 @@ export const addPaymentOperation = async (
   input: PaymentUpdateInput,
 ): Promise<Payment> => {
   if (!isManualPaymentType(item.type)) {
-    throw new Error('Płatności subskrypcji dodaje automatycznie cron; możesz edytować lub usunąć istniejące.')
+    throw new Error(
+      'Zdarzenia płatności subskrypcji dodaje automatycznie cron; możesz edytować lub usunąć istniejące.',
+    )
   }
   if (!input.scheduled_for) {
     if (!item.next_payment) {
-      throw new Error('Pozycja nie ma daty następnej płatności; podaj termin płatności.')
+      throw new Error('Płatność nie ma daty następnej płatności; podaj termin płatności.')
     }
     input = { ...input, scheduled_for: item.next_payment }
   }
@@ -271,6 +277,174 @@ export const updatePaymentOperation = async (
 
 export const deletePaymentOperation = async (client: PocketBase, id: string): Promise<void> => {
   await client.collection('payments').delete(id)
+}
+
+const paymentSnapshotSchema = z.object({
+  id: z.string().min(1),
+  user: z.string().min(1),
+  name: z.string().min(1),
+  amount: z.number().finite().min(0.01),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  cycle_days: z.number().int().min(1),
+  anchor: z.string(),
+  next_payment: z.string(),
+  status: z.enum(STATUSES),
+  type: z.enum(SUBSCRIPTION_TYPES),
+  notes: z.string(),
+  lead_days: z.number().int().min(0),
+  estimated: z.boolean(),
+})
+
+const paymentEventSnapshotSchema = z.object({
+  id: z.string().min(1),
+  user: z.string().min(1),
+  subscription: z.string().min(1),
+  name: z.string().min(1),
+  amount: z.number().finite().min(0.01),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  paid_on: z.string().min(1),
+  scheduled_for: z.string().min(1),
+})
+
+const currencyRateSnapshotSchema = z.object({
+  id: z.string().min(1),
+  user: z.string().min(1),
+  code: z.string().regex(/^[A-Z]{3}$/),
+  rate_to_base: z.number().finite().positive(),
+})
+
+type RevertSpec<T extends ActionLogSnapshot> = {
+  collection: 'subscriptions' | 'payments' | 'currency_rates'
+  parse: (snapshot: ActionLogSnapshot) => T
+  current: (record: unknown) => T
+  keys: readonly string[]
+  payload: (snapshot: T) => Record<string, unknown>
+}
+
+const sameSnapshot = (keys: readonly string[], left: object, right: object): boolean => {
+  const leftRecord = left as Record<string, unknown>
+  const rightRecord = right as Record<string, unknown>
+  return keys.every((key) => leftRecord[key] === rightRecord[key])
+}
+
+const revertEntity = async <T extends ActionLogSnapshot>(
+  client: PocketBase,
+  user: AuthUser,
+  entry: ActionLogEntry,
+  spec: RevertSpec<T>,
+): Promise<void> => {
+  if (entry.user !== user.id) throw new Error('Nie można cofnąć akcji innego użytkownika.')
+  const before = entry.before ? spec.parse(entry.before) : null
+  const after = entry.after ? spec.parse(entry.after) : null
+  if ((before && before.user !== user.id) || (after && after.user !== user.id)) {
+    throw new Error('Nie można cofnąć akcji innego użytkownika.')
+  }
+  const fetchCurrent = async (id: string): Promise<unknown> => {
+    try {
+      return await client.collection(spec.collection).getOne(id)
+    } catch (error) {
+      if (errorStatus(error) === 404) {
+        throw new Error('Nie można cofnąć: rekord nie istnieje.')
+      }
+      throw error
+    }
+  }
+  if (entry.action === 'create') {
+    if (!after) throw new Error('Niepełny wpis action log.')
+    const current = await fetchCurrent(after.id)
+    if (!sameSnapshot(spec.keys, spec.current(current), after)) {
+      throw new Error('Nie można cofnąć: rekord zmienił się po tej akcji.')
+    }
+    await client.collection(spec.collection).delete(after.id)
+    return
+  }
+  if (entry.action === 'update') {
+    if (!before || !after) throw new Error('Niepełny wpis action log.')
+    const current = await fetchCurrent(after.id)
+    if (!sameSnapshot(spec.keys, spec.current(current), after)) {
+      throw new Error('Nie można cofnąć: rekord zmienił się po tej akcji.')
+    }
+    await client.collection(spec.collection).update(after.id, spec.payload(before))
+    return
+  }
+  if (!before) throw new Error('Niepełny wpis action log.')
+  try {
+    await client.collection(spec.collection).getOne(before.id)
+    throw new Error('Nie można cofnąć: rekord o tym identyfikatorze już istnieje.')
+  } catch (error) {
+    if (errorStatus(error) !== 404) throw error
+  }
+  await client.collection(spec.collection).create({
+    id: before.id,
+    user: user.id,
+    ...spec.payload(before),
+  })
+}
+
+export const revertActionOperation = async (
+  client: PocketBase,
+  user: AuthUser,
+  entry: ActionLogEntry,
+): Promise<void> => {
+  if (entry.entity === 'payment') {
+    const keys = [
+      'id',
+      'user',
+      'name',
+      'amount',
+      'currency',
+      'cycle_days',
+      'anchor',
+      'next_payment',
+      'status',
+      'type',
+      'notes',
+      'lead_days',
+      'estimated',
+    ] as const
+    await revertEntity(client, user, entry, {
+      collection: 'subscriptions',
+      parse: (snapshot) => paymentSnapshotSchema.parse(snapshot) as Subscription,
+      current: (record) => toSubscription(record as SubscriptionRecord),
+      keys,
+      payload: (snapshot) => subscriptionPayload(snapshot),
+    })
+    return
+  }
+  if (entry.entity === 'payment_event') {
+    const keys = [
+      'id',
+      'user',
+      'subscription',
+      'name',
+      'amount',
+      'currency',
+      'paid_on',
+      'scheduled_for',
+    ] as const
+    await revertEntity(client, user, entry, {
+      collection: 'payments',
+      parse: (snapshot) => paymentEventSnapshotSchema.parse(snapshot) as Payment,
+      current: (record) => toPayment(record as PaymentRecord),
+      keys,
+      payload: (snapshot) => ({
+        subscription: snapshot.subscription,
+        ...paymentPayload(snapshot),
+      }),
+    })
+    return
+  }
+  const keys = ['id', 'user', 'code', 'rate_to_base'] as const
+  await revertEntity(client, user, entry, {
+    collection: 'currency_rates',
+    parse: (snapshot) => currencyRateSnapshotSchema.parse(snapshot) as CurrencyRate,
+    current: (record) => toCurrencyRate(record as RateRecord),
+    keys,
+    payload: (snapshot) => ({
+      code: snapshot.code,
+      rate_to_base: snapshot.rate_to_base,
+    }),
+  })
 }
 
 export const saveSettingsOperation = async (
@@ -299,7 +473,7 @@ export const saveSettingsOperation = async (
   const missing = usedCurrenciesWithoutRate(currentSubscriptions, baseCurrency, [...wanted.keys()])
   if (missing.length > 0) {
     const details = missing.map((item) => `${item.code} (${item.names.join(', ')})`).join('; ')
-    throw new Error(`Nie można usunąć kursu dla waluty używanej w pozycjach: ${details}.`)
+    throw new Error(`Nie można usunąć kursu dla waluty używanej w płatnościach: ${details}.`)
   }
   const existing = new Map(currentRates.map((rate) => [rate.code, rate]))
   const baseChanged = (user.base_currency ?? DEFAULT_BASE_CURRENCY) !== baseCurrency

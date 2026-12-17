@@ -2,10 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { McpContext } from './auth.ts'
 import {
+  ACTION_LOG_ENTITIES,
   SUBSCRIPTION_TYPES,
   STATUSES,
   DEFAULT_BASE_CURRENCY,
   isCurrencyCode,
+  type ActionLogEntity,
   type CurrencyRate,
   type Subscription,
   type SubscriptionInput,
@@ -15,6 +17,7 @@ import {
   deletePaymentOperation,
   deleteSubscriptionOperation,
   markPaidOperation,
+  revertActionOperation,
   saveSettingsOperation,
   saveSubscriptionOperation,
   updatePaymentOperation,
@@ -36,7 +39,17 @@ import {
   sortUpcoming,
   todayIsoDateInWarsaw,
 } from '../src/domain/schedule.ts'
-import { errorMessage, toCurrencyRate, toPayment, toSubscription, type PaymentRecord, type RateRecord, type SubscriptionRecord } from '../src/lib/records.ts'
+import {
+  errorMessage,
+  toActionLog,
+  toCurrencyRate,
+  toPayment,
+  toSubscription,
+  type ActionLogRecord,
+  type PaymentRecord,
+  type RateRecord,
+  type SubscriptionRecord,
+} from '../src/lib/records.ts'
 
 const ok = (data: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }],
@@ -299,6 +312,43 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
   }, async (args: { id: string }) => {
     await deletePaymentOperation(context.client, args.id)
     return { deleted: true, id: args.id }
+  })
+
+  tool(server, 'list_action_log', {
+    title: 'List action log',
+    description: 'List account audit entries, newest first, optionally filtered by entity and record id.',
+    inputSchema: {
+      limit: z.number().int().min(1).max(200).default(50),
+      entity: z.enum(ACTION_LOG_ENTITIES).optional(),
+      entity_id: z.string().min(1).optional(),
+    },
+  }, async (args: { limit: number; entity?: ActionLogEntity; entity_id?: string }) => {
+    const filters: string[] = []
+    const params: Record<string, string> = {}
+    if (args.entity) {
+      filters.push('entity = {:entity}')
+      params.entity = args.entity
+    }
+    if (args.entity_id) {
+      filters.push('entity_id = {:entityId}')
+      params.entityId = args.entity_id
+    }
+    const filter = filters.length > 0 ? context.client.filter(filters.join(' && '), params) : undefined
+    const page = await context.client.collection('action_log').getList<ActionLogRecord>(1, args.limit, {
+      sort: '-created',
+      ...(filter ? { filter } : {}),
+    })
+    return { action_log: page.items.map(toActionLog) }
+  })
+
+  tool(server, 'revert_action', {
+    title: 'Revert action',
+    description: 'Revert one action log entry by restoring its previous record snapshot. Refuses when the record changed since that action.',
+    inputSchema: { id: z.string().min(1) },
+  }, async (args: { id: string }) => {
+    const record = await context.client.collection('action_log').getOne<ActionLogRecord>(args.id)
+    await revertActionOperation(context.client, context.user, toActionLog(record))
+    return { reverted: true, id: args.id }
   })
 
   tool(server, 'save_rates', {

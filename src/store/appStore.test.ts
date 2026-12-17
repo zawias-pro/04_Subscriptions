@@ -308,7 +308,7 @@ test('saveSettings checks used currencies against fresh server data', async () =
 
   await assert.rejects(
     () => store.getState().saveSettings('EUR', []),
-    /Nie można usunąć kursu dla waluty używanej w pozycjach: CZK/,
+    /Nie można usunąć kursu dla waluty używanej w płatnościach: CZK/,
   )
   assert.equal(fake.batchSends, 0)
   assert.equal(fake.directWrites, 0)

@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type PocketBase from 'pocketbase'
 import type {
+  ActionLogEntity,
+  ActionLogEntry,
   ApiToken,
   Currency,
   CurrencyRate,
@@ -15,6 +17,7 @@ import {
   deleteSubscriptionOperation,
   markPaidOperation,
   normalizeBaseCurrency,
+  revertActionOperation,
   saveSettingsOperation,
   saveSubscriptionOperation,
   updatePaymentOperation,
@@ -26,9 +29,11 @@ import { createApiToken, deleteApiToken, listApiTokens } from '../lib/tokens.ts'
 import {
   errorMessage,
   errorStatus,
+  toActionLog,
   toCurrencyRate,
   toPayment,
   toSubscription,
+  type ActionLogRecord,
   type AuthUser,
   type PaymentRecord,
   type RateRecord,
@@ -42,6 +47,7 @@ type AppState = {
   rates: CurrencyRate[]
   payments: Payment[]
   apiTokens: ApiToken[]
+  actionLog: ActionLogEntry[]
   dataLoaded: boolean
   error: string | null
   initialize: () => Promise<void>
@@ -61,6 +67,9 @@ type AppState = {
   loadApiTokens: () => Promise<void>
   createApiToken: (name: string) => Promise<string>
   deleteApiToken: (id: string) => Promise<void>
+  loadActionLog: () => Promise<void>
+  loadEntityActionLog: (entity: ActionLogEntity, entityId: string) => Promise<ActionLogEntry[]>
+  revertAction: (id: string) => Promise<void>
 }
 
 const createAppStore = (client: PocketBase) => {
@@ -73,6 +82,7 @@ const createAppStore = (client: PocketBase) => {
     rates: [],
     payments: [],
     apiTokens: [],
+    actionLog: [],
     dataLoaded: false,
     error: null,
 
@@ -124,6 +134,7 @@ const createAppStore = (client: PocketBase) => {
         rates: [],
         payments: [],
         apiTokens: [],
+        actionLog: [],
         dataLoaded: false,
         error: null,
       })
@@ -192,7 +203,7 @@ const createAppStore = (client: PocketBase) => {
       const user = get().authUser
       const item = get().subscriptions.find((subscription) => subscription.id === id)
       if (!user) throw new Error('Brak zalogowanego użytkownika.')
-      if (!item) throw new Error('Nie znaleziono pozycji.')
+      if (!item) throw new Error('Nie znaleziono płatności.')
       const result = await markPaidOperation(client, user, item)
       await get().loadData()
       return result
@@ -202,7 +213,7 @@ const createAppStore = (client: PocketBase) => {
       const user = get().authUser
       if (!user) throw new Error('Brak zalogowanego użytkownika.')
       const item = get().subscriptions.find((subscription) => subscription.id === input.subscription)
-      if (!item) throw new Error('Nie znaleziono pozycji płatności.')
+      if (!item) throw new Error('Nie znaleziono płatności powiązanej ze zdarzeniem.')
       await addPaymentOperation(client, user, item, {
         name: input.name,
         amount: input.amount,
@@ -236,6 +247,30 @@ const createAppStore = (client: PocketBase) => {
     deleteApiToken: async (id) => {
       await deleteApiToken(client, id)
       await get().loadApiTokens()
+    },
+
+    loadActionLog: async () => {
+      const page = await client
+        .collection('action_log')
+        .getList<ActionLogRecord>(1, 200, { sort: '-created' })
+      set({ actionLog: page.items.map(toActionLog) })
+    },
+
+    loadEntityActionLog: async (entity, entityId) => {
+      const filter = client.filter('entity = {:entity} && entity_id = {:entityId}', { entity, entityId })
+      const records = await client
+        .collection('action_log')
+        .getFullList<ActionLogRecord>({ filter, sort: '-created' })
+      return records.map(toActionLog)
+    },
+
+    revertAction: async (id) => {
+      const user = get().authUser
+      if (!user) throw new Error('Brak zalogowanego użytkownika.')
+      const record = await client.collection('action_log').getOne<ActionLogRecord>(id)
+      await revertActionOperation(client, user, toActionLog(record))
+      await get().loadData()
+      await get().loadActionLog()
     },
   }))
 }

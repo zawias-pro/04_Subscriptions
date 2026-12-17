@@ -167,7 +167,7 @@ const RatesPanel = () => {
       <h2 className="text-base font-semibold text-ink">Kursy walut</h2>
       <p className="mt-1 text-sm text-ink-2">
         Jeden zapis dla całego formularza. Zmiana waluty bazowej przelicza wpisane kursy. Precyzja: 4 miejsca po
-        przecinku. Puste pole usuwa kurs tylko wtedy, gdy żadna pozycja nie używa tej waluty.
+        przecinku. Puste pole usuwa kurs tylko wtedy, gdy żadna płatność nie używa tej waluty.
       </p>
 
       <div className="mt-4 max-w-xs">

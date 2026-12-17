@@ -51,7 +51,7 @@ const AuthForm = () => {
             04_Subscriptions
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink">Zaloguj się</h1>
-          <p className="mt-1 text-sm text-ink-2">Rejestr subskrypcji i nadchodzących płatności.</p>
+          <p className="mt-1 text-sm text-ink-2">Płatności, zdarzenia płatności i nadchodzące terminy.</p>
         </div>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <div>

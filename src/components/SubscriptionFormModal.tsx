@@ -154,7 +154,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
 
   const submitLabel = () => {
     if (isSubmitting) return 'Zapisywanie...'
-    return subscription ? 'Zapisz zmiany' : 'Dodaj pozycję'
+    return subscription ? 'Zapisz zmiany' : 'Dodaj płatność'
   }
 
   const finish = async (input: SubscriptionInput, pastDuePolicy?: PastDuePolicy) => {
@@ -190,7 +190,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   })
 
   return (
-    <Modal title={subscription ? 'Edytuj pozycję' : 'Nowa pozycja'} onClose={onClose} closeDisabled={isSubmitting || saving}>
+    <Modal title={subscription ? 'Edytuj płatność' : 'Nowa płatność'} onClose={onClose} closeDisabled={isSubmitting || saving}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="sub-name" className={labelClass}>
@@ -358,7 +358,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
 
         {pendingPastDue ? (
           <div className="rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-ink">
-            <p className="font-medium">Termin {formatDate(pendingPastDue.input.next_payment)} jest zaległy dla aktywnej subskrypcji.</p>
+            <p className="font-medium">
+              Termin {formatDate(pendingPastDue.input.next_payment)} jest zaległy dla aktywnej płatności typu
+              subskrypcja.
+            </p>
             <p className="mt-1 text-ink-2">
               Bez wyboru cron wygenerowałby płatności za wszystkie terminy do dziś. Wybierz, co zrobić z zaległościami.
             </p>

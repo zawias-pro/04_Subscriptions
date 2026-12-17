@@ -27,6 +27,198 @@ guardOwnerUpdate("subscriptions");
 guardOwnerUpdate("currency_rates");
 guardOwnerUpdate("payments");
 
+// PocketBase hook callbacks run without file-level helpers; keep audit snapshots inline.
+onRecordAfterCreateSuccess((e) => {
+  const record = e.record;
+  if (!record) return;
+  const collectionName = record.collection().name;
+  let entity = "currency_rate";
+  let snapshot = JSON.stringify({
+    id: record.id,
+    user: record.getString("user"),
+    code: record.getString("code"),
+    rate_to_base: record.getFloat("rate_to_base"),
+  });
+  if (collectionName === "subscriptions") {
+    entity = "payment";
+    snapshot = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      cycle_days: record.getInt("cycle_days"),
+      anchor: record.getString("anchor"),
+      next_payment: record.getString("next_payment").slice(0, 10),
+      status: record.getString("status"),
+      type: record.getString("type"),
+      notes: record.getString("notes"),
+      lead_days: record.getInt("lead_days"),
+      estimated: record.getBool("estimated"),
+    });
+  } else if (collectionName === "payments") {
+    entity = "payment_event";
+    snapshot = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      subscription: record.getString("subscription"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      paid_on: record.getString("paid_on").slice(0, 10),
+      scheduled_for: record.getString("scheduled_for").slice(0, 10),
+    });
+  }
+  const logCollection = e.app.findCollectionByNameOrId("action_log");
+  const log = new Record(logCollection);
+  log.set("user", record.getString("user"));
+  log.set("entity", entity);
+  log.set("entity_id", record.id);
+  log.set("action", "create");
+  log.set("before_json", "");
+  log.set("after_json", snapshot);
+  e.app.save(log);
+  e.next();
+}, "subscriptions", "payments", "currency_rates");
+
+onRecordAfterUpdateSuccess((e) => {
+  const record = e.record;
+  if (!record) return;
+  const original = record.original();
+  const collectionName = record.collection().name;
+  let entity = "currency_rate";
+  let before = JSON.stringify({
+    id: original.id,
+    user: original.getString("user"),
+    code: original.getString("code"),
+    rate_to_base: original.getFloat("rate_to_base"),
+  });
+  let after = JSON.stringify({
+    id: record.id,
+    user: record.getString("user"),
+    code: record.getString("code"),
+    rate_to_base: record.getFloat("rate_to_base"),
+  });
+  if (collectionName === "subscriptions") {
+    entity = "payment";
+    before = JSON.stringify({
+      id: original.id,
+      user: original.getString("user"),
+      name: original.getString("name"),
+      amount: original.getFloat("amount"),
+      currency: original.getString("currency"),
+      cycle_days: original.getInt("cycle_days"),
+      anchor: original.getString("anchor"),
+      next_payment: original.getString("next_payment").slice(0, 10),
+      status: original.getString("status"),
+      type: original.getString("type"),
+      notes: original.getString("notes"),
+      lead_days: original.getInt("lead_days"),
+      estimated: original.getBool("estimated"),
+    });
+    after = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      cycle_days: record.getInt("cycle_days"),
+      anchor: record.getString("anchor"),
+      next_payment: record.getString("next_payment").slice(0, 10),
+      status: record.getString("status"),
+      type: record.getString("type"),
+      notes: record.getString("notes"),
+      lead_days: record.getInt("lead_days"),
+      estimated: record.getBool("estimated"),
+    });
+  } else if (collectionName === "payments") {
+    entity = "payment_event";
+    before = JSON.stringify({
+      id: original.id,
+      user: original.getString("user"),
+      subscription: original.getString("subscription"),
+      name: original.getString("name"),
+      amount: original.getFloat("amount"),
+      currency: original.getString("currency"),
+      paid_on: original.getString("paid_on").slice(0, 10),
+      scheduled_for: original.getString("scheduled_for").slice(0, 10),
+    });
+    after = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      subscription: record.getString("subscription"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      paid_on: record.getString("paid_on").slice(0, 10),
+      scheduled_for: record.getString("scheduled_for").slice(0, 10),
+    });
+  }
+  const logCollection = e.app.findCollectionByNameOrId("action_log");
+  const log = new Record(logCollection);
+  log.set("user", record.getString("user"));
+  log.set("entity", entity);
+  log.set("entity_id", record.id);
+  log.set("action", "update");
+  log.set("before_json", before);
+  log.set("after_json", after);
+  e.app.save(log);
+  e.next();
+}, "subscriptions", "payments", "currency_rates");
+
+onRecordAfterDeleteSuccess((e) => {
+  const record = e.record;
+  if (!record) return;
+  const collectionName = record.collection().name;
+  let entity = "currency_rate";
+  let before = JSON.stringify({
+    id: record.id,
+    user: record.getString("user"),
+    code: record.getString("code"),
+    rate_to_base: record.getFloat("rate_to_base"),
+  });
+  if (collectionName === "subscriptions") {
+    entity = "payment";
+    before = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      cycle_days: record.getInt("cycle_days"),
+      anchor: record.getString("anchor"),
+      next_payment: record.getString("next_payment").slice(0, 10),
+      status: record.getString("status"),
+      type: record.getString("type"),
+      notes: record.getString("notes"),
+      lead_days: record.getInt("lead_days"),
+      estimated: record.getBool("estimated"),
+    });
+  } else if (collectionName === "payments") {
+    entity = "payment_event";
+    before = JSON.stringify({
+      id: record.id,
+      user: record.getString("user"),
+      subscription: record.getString("subscription"),
+      name: record.getString("name"),
+      amount: record.getFloat("amount"),
+      currency: record.getString("currency"),
+      paid_on: record.getString("paid_on").slice(0, 10),
+      scheduled_for: record.getString("scheduled_for").slice(0, 10),
+    });
+  }
+  const logCollection = e.app.findCollectionByNameOrId("action_log");
+  const log = new Record(logCollection);
+  log.set("user", record.getString("user"));
+  log.set("entity", entity);
+  log.set("entity_id", record.id);
+  log.set("action", "delete");
+  log.set("before_json", before);
+  log.set("after_json", "");
+  e.app.save(log);
+  e.next();
+}, "subscriptions", "payments", "currency_rates");
+
 // PocketBase hook callbacks run without file-level helpers; keep the guard inline in each callback.
 onRecordCreateRequest((e) => {
   const record = e.record;
@@ -168,7 +360,7 @@ onRecordDeleteRequest((e) => {
   );
   if (subscriptions.length > 0) {
     const names = subscriptions.map((item) => item.getString("name")).join(", ");
-    throw new BadRequestError(`Nie można usunąć kursu ${code}, bo używają go pozycje: ${names}.`);
+    throw new BadRequestError(`Nie można usunąć kursu ${code}, bo używają go płatności: ${names}.`);
   }
   e.next();
 }, "currency_rates");

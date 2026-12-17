@@ -116,7 +116,7 @@ const Register = ({ onSelect }: RegisterProps) => {
   }
 
   const remove = async (item: Subscription) => {
-    if (!window.confirm(`Usunąć pozycję „${item.name}”?`)) return
+    if (!window.confirm(`Usunąć płatność „${item.name}”?`)) return
     setActionError(null)
     setBusyId(item.id)
     try {
@@ -132,9 +132,9 @@ const Register = ({ onSelect }: RegisterProps) => {
     <section className={tableCardClass}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold text-ink">Rejestr</h2>
+          <h2 className="text-sm font-semibold text-ink">Płatności</h2>
           <span className="text-xs text-ink-2">
-            {filtered.length} z {subscriptions.length} pozycji
+            {filtered.length} z {subscriptions.length} płatności
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -155,7 +155,7 @@ const Register = ({ onSelect }: RegisterProps) => {
             ))}
           </select>
           <button type="button" className={`${primaryButtonClass} px-3 py-1.5 text-xs`} onClick={openNew}>
-            Dodaj pozycję
+            Dodaj płatność
           </button>
         </div>
       </div>
@@ -163,7 +163,7 @@ const Register = ({ onSelect }: RegisterProps) => {
       {actionError ? <p className="border-b border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{actionError}</p> : null}
 
       {filtered.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-ink-2">Brak pozycji w rejestrze.</p>
+        <p className="px-4 py-8 text-center text-sm text-ink-2">Brak płatności.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className={tableClass}>
@@ -228,7 +228,7 @@ const Register = ({ onSelect }: RegisterProps) => {
                       <button
                         type="button"
                         onClick={() => onSelect(item.id)}
-                        title="Pokaż szczegóły"
+                        title="Pokaż płatność"
                         className="text-left font-medium text-accent hover:underline"
                       >
                         {item.name}

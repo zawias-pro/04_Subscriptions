@@ -72,3 +72,22 @@ export type ApiToken = {
   created: string
   last_used_at: string
 }
+
+export const ACTION_LOG_ENTITIES = ['payment', 'payment_event', 'currency_rate'] as const
+export type ActionLogEntity = (typeof ACTION_LOG_ENTITIES)[number]
+
+export const ACTION_LOG_ACTIONS = ['create', 'update', 'delete'] as const
+export type ActionLogAction = (typeof ACTION_LOG_ACTIONS)[number]
+
+export type ActionLogSnapshot = Subscription | Payment | CurrencyRate
+
+export type ActionLogEntry = {
+  id: string
+  user: string
+  entity: ActionLogEntity
+  entity_id: string
+  action: ActionLogAction
+  before: ActionLogSnapshot | null
+  after: ActionLogSnapshot | null
+  created: string
+}

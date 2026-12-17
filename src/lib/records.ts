@@ -1,5 +1,17 @@
 import type { RecordModel } from 'pocketbase'
-import type { ApiToken, Currency, CurrencyRate, Payment, Status, Subscription, SubscriptionType } from '../domain/types.ts'
+import type {
+  ActionLogAction,
+  ActionLogEntity,
+  ActionLogEntry,
+  ActionLogSnapshot,
+  ApiToken,
+  Currency,
+  CurrencyRate,
+  Payment,
+  Status,
+  Subscription,
+  SubscriptionType,
+} from '../domain/types.ts'
 
 export type AuthUser = RecordModel & {
   email?: string
@@ -42,6 +54,16 @@ export type ApiTokenRecord = RecordModel & {
   name: string
   created: string
   last_used_at?: string
+}
+
+export type ActionLogRecord = RecordModel & {
+  user: string
+  entity: ActionLogEntity
+  entity_id: string
+  action: ActionLogAction
+  before_json?: string
+  after_json?: string
+  created: string
 }
 
 export const pbDateToIso = (value: string | undefined): string => {
@@ -91,6 +113,24 @@ export const toApiToken = (record: ApiTokenRecord): ApiToken => ({
   name: record.name,
   created: record.created ?? '',
   last_used_at: record.last_used_at ?? '',
+})
+
+const parseActionSnapshot = (value: string | undefined): ActionLogSnapshot | null => {
+  if (!value) return null
+  const parsed = JSON.parse(value) as unknown
+  if (!parsed || typeof parsed !== 'object') throw new Error('Niepoprawny snapshot akcji.')
+  return parsed as ActionLogSnapshot
+}
+
+export const toActionLog = (record: ActionLogRecord): ActionLogEntry => ({
+  id: record.id,
+  user: record.user,
+  entity: record.entity,
+  entity_id: record.entity_id,
+  action: record.action,
+  before: parseActionSnapshot(record.before_json),
+  after: parseActionSnapshot(record.after_json),
+  created: record.created,
 })
 
 export const errorMessage = (error: unknown): string => {

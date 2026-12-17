@@ -44,7 +44,9 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
       const result = await markPaid(item.id)
       const skipped =
         result.skipped > 0 ? ` Pominięto ${result.skipped} zaległych terminów.` : ''
-      setActionMessage(`Zapisano płatność „${item.name}”.${skipped} Następna: ${formatDate(result.nextPayment)}.`)
+      setActionMessage(
+        `Zapisano zdarzenie płatności „${item.name}”.${skipped} Następna: ${formatDate(result.nextPayment)}.`,
+      )
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {
@@ -56,7 +58,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
     <section className={tableCardClass}>
       <div className="flex items-baseline justify-between gap-4 border-b border-line px-3 py-2">
         <h2 className="text-sm font-semibold text-ink">Nadchodzące płatności</h2>
-        <span className="text-xs text-ink-2">{upcoming.length} pozycji</span>
+        <span className="text-xs text-ink-2">{upcoming.length} płatności</span>
       </div>
       {actionError ? <p className="border-b border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{actionError}</p> : null}
       {actionMessage ? (
@@ -64,7 +66,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
       ) : null}
       {upcoming.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-ink-2">
-          Brak zaplanowanych płatności. Dodaj pozycję w rejestrze albo ustaw datę następnej płatności.
+          Brak zaplanowanych płatności. Dodaj płatność w zakładce Płatności albo ustaw datę następnej płatności.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -92,7 +94,7 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
                       <button
                         type="button"
                         onClick={() => onSelect(item.id)}
-                        title="Pokaż szczegóły"
+                        title="Pokaż płatność"
                         className="text-left font-medium text-accent hover:underline"
                       >
                         {item.name}
