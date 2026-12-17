@@ -88,7 +88,7 @@ const paymentRequiredShape = {
   amount: z.number().finite().min(0.01),
   currency: z.string().regex(/^[A-Z]{3}$/),
   paid_on: z.string().min(1),
-  scheduled_for: z.string(),
+  scheduled_for: z.string().min(1),
 }
 
 type SubscriptionToolInput = SubscriptionInput
@@ -253,7 +253,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'add_payment', {
     title: 'Add payment',
-    description: 'Add a manual payment event for an invoice, annual fee or other manual subscription type.',
+    description: 'Add a manual payment event for an invoice, annual fee or other manual subscription type. scheduled_for defaults to the subscription next payment date when omitted.',
     inputSchema: {
       subscription: z.string().min(1),
       ...paymentRequiredShape,

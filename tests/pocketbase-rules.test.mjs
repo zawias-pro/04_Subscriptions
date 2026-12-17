@@ -308,6 +308,12 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       tokenA,
     )
     assert.equal(payWithoutSubscription.status, 400)
+    const payWithoutTerm = await api(
+      '/api/collections/payments/records',
+      { method: 'POST', body: JSON.stringify({ ...paymentPayload, subscription: subA.body.id, scheduled_for: '' }) },
+      tokenA,
+    )
+    assert.equal(payWithoutTerm.status, 400)
 
     const movePaymentB = await api(
       `/api/collections/payments/records/${pay1.body.id}`,

@@ -203,10 +203,9 @@ test('remote MCP authenticates with a personal token and exposes account actions
       amount: 120,
       currency: 'PLN',
       paid_on: '2026-12-17',
-      scheduled_for: '2027-01-31',
     })
     assert.equal(addedPayment.isError, false, addedPayment.text)
-    assert.equal(addedPayment.data.payment.scheduled_for, '2027-01-31')
+    assert.equal(addedPayment.data.payment.scheduled_for, manualPaid.data.nextPayment)
     const paymentId = addedPayment.data.payment.id
 
     const updatedPayment = await callTool('update_payment', {

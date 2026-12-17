@@ -21,7 +21,7 @@ const paymentFormSchema = z.object({
   amount: z.number({ error: 'Podaj kwotę' }).finite('Podaj kwotę').min(0.01, 'Kwota musi być co najmniej 0,01'),
   currency: z.string().regex(/^[A-Z]{3}$/, 'Wybierz walutę'),
   paid_on: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę opłacenia'),
-  scheduled_for: z.string().refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę terminu'),
+  scheduled_for: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę terminu'),
 })
 
 type FormValues = z.infer<typeof paymentFormSchema>
@@ -218,7 +218,7 @@ const PaymentFormModal = ({ payment, onClose }: PaymentFormModalProps) => {
           </div>
           <div>
             <label htmlFor="pay-scheduled" className={labelClass}>
-              Termin (opcjonalnie)
+              Termin
             </label>
             <input id="pay-scheduled" type="date" className={inputClass} {...register('scheduled_for')} />
             {errors.scheduled_for ? <p className={fieldErrorClass}>{errors.scheduled_for.message}</p> : null}

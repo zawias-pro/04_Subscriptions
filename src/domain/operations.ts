@@ -114,9 +114,7 @@ export const normalizePaymentInput = (input: PaymentUpdateInput): PaymentUpdateI
   }
   if (!isCurrencyCode(input.currency)) throw new Error('Niepoprawny kod waluty.')
   if (!isValidIsoDate(input.paid_on)) throw new Error('Podaj poprawną datę opłacenia.')
-  if (input.scheduled_for !== '' && !isValidIsoDate(input.scheduled_for)) {
-    throw new Error('Podaj poprawną datę terminu.')
-  }
+  if (!isValidIsoDate(input.scheduled_for)) throw new Error('Podaj poprawną datę terminu.')
   return {
     name,
     amount: input.amount,
@@ -199,6 +197,12 @@ export const addPaymentOperation = async (
 ): Promise<Payment> => {
   if (!isManualPaymentType(item.type)) {
     throw new Error('Płatności subskrypcji dodaje automatycznie cron; możesz edytować lub usunąć istniejące.')
+  }
+  if (!input.scheduled_for) {
+    if (!item.next_payment) {
+      throw new Error('Pozycja nie ma daty następnej płatności; podaj termin płatności.')
+    }
+    input = { ...input, scheduled_for: item.next_payment }
   }
   const payload = paymentPayload(normalizePaymentInput(input))
   const record = (await client.collection('payments').create({

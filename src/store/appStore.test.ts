@@ -400,7 +400,7 @@ test('updatePayment edits an event and deletePayment removes it', async () => {
     amount: 210,
     currency: 'PLN',
     paid_on: '2026-12-17',
-    scheduled_for: '',
+    scheduled_for: '2026-12-21',
   })
 
   assert.equal(store.getState().payments.length, 1)
@@ -409,7 +409,7 @@ test('updatePayment edits an event and deletePayment removes it', async () => {
   assert.equal(updated.amount, 210)
   assert.equal(updated.currency, 'PLN')
   assert.equal(updated.paid_on, '2026-12-17')
-  assert.equal(updated.scheduled_for, '')
+  assert.equal(updated.scheduled_for, '2026-12-21')
   assert.equal(updated.subscription, 'sub-manual')
 
   await store.getState().deletePayment(id)
