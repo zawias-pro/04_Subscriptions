@@ -27,6 +27,78 @@ guardOwnerUpdate("subscriptions");
 guardOwnerUpdate("currency_rates");
 guardOwnerUpdate("payments");
 
+// PocketBase hook callbacks run without file-level helpers; keep the guard inline in each callback.
+onRecordCreateRequest((e) => {
+  const record = e.record;
+  if (!record) {
+    e.next();
+    return;
+  }
+  if (record.getString("type") !== "subscription" || record.getString("status") !== "active") {
+    e.next();
+    return;
+  }
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const lastSundayAtOneUtc = (monthIndex) => {
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
+    const day = lastDay.getUTCDate() - lastDay.getUTCDay();
+    return new Date(Date.UTC(year, monthIndex, day, 1, 0, 0));
+  };
+  const offsetHours = now >= lastSundayAtOneUtc(2) && now < lastSundayAtOneUtc(9) ? 2 : 1;
+  const today = new Date(now.getTime() + offsetHours * 3600000).toISOString().slice(0, 10);
+  const nextPayment = record.getString("next_payment").slice(0, 10);
+  if (!nextPayment || nextPayment > today) {
+    e.next();
+    return;
+  }
+  if (e.requestInfo().query["past_due"] === "generate") {
+    e.next();
+    return;
+  }
+  throw new BadRequestError(
+    "Zmiana wymaga decyzji o zaległych płatnościach: ustaw przyszły termin następnej płatności (past_due=skip w aplikacji i MCP) albo wyślij past_due=generate, aby wygenerować zaległe płatności.",
+  );
+}, "subscriptions");
+
+onRecordUpdateRequest((e) => {
+  const record = e.record;
+  if (!record) {
+    e.next();
+    return;
+  }
+  if (record.getString("type") !== "subscription" || record.getString("status") !== "active") {
+    e.next();
+    return;
+  }
+  const previous = record.original();
+  const nextPayment = record.getString("next_payment").slice(0, 10);
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const lastSundayAtOneUtc = (monthIndex) => {
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
+    const day = lastDay.getUTCDate() - lastDay.getUTCDay();
+    return new Date(Date.UTC(year, monthIndex, day, 1, 0, 0));
+  };
+  const offsetHours = now >= lastSundayAtOneUtc(2) && now < lastSundayAtOneUtc(9) ? 2 : 1;
+  const today = new Date(now.getTime() + offsetHours * 3600000).toISOString().slice(0, 10);
+  const alreadyDue =
+    previous.getString("type") === "subscription" &&
+    previous.getString("status") === "active" &&
+    previous.getString("next_payment").slice(0, 10) === nextPayment;
+  if (!nextPayment || nextPayment > today || alreadyDue) {
+    e.next();
+    return;
+  }
+  if (e.requestInfo().query["past_due"] === "generate") {
+    e.next();
+    return;
+  }
+  throw new BadRequestError(
+    "Zmiana wymaga decyzji o zaległych płatnościach: ustaw przyszły termin następnej płatności (past_due=skip w aplikacji i MCP) albo wyślij past_due=generate, aby wygenerować zaległe płatności.",
+  );
+}, "subscriptions");
+
 routerAdd(
   "POST",
   "/api/subscriptions/tokens",
@@ -198,9 +270,7 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
       const day = lastDay.getUTCDate() - lastDay.getUTCDay();
       return new Date(Date.UTC(year, monthIndex, day, 1, 0, 0));
     };
-    const dstStart = lastSundayAtOneUtc(2);
-    const dstEnd = lastSundayAtOneUtc(9);
-    const offsetHours = now >= dstStart && now < dstEnd ? 2 : 1;
+    const offsetHours = now >= lastSundayAtOneUtc(2) && now < lastSundayAtOneUtc(9) ? 2 : 1;
     return new Date(now.getTime() + offsetHours * 3600000).toISOString().slice(0, 10);
   };
 
@@ -229,14 +299,28 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
         );
         const paymentCollection = txApp.findCollectionByNameOrId("payments");
         for (const scheduledFor of occurrences) {
+          const scheduledTerm = `${scheduledFor} 00:00:00.000Z`;
+          const existing = txApp.findRecordsByFilter(
+            "payments",
+            "user = {:user} && subscription = {:subscription} && scheduled_for = {:scheduledFor}",
+            "",
+            1,
+            0,
+            {
+              user: current.getString("user"),
+              subscription: current.id,
+              scheduledFor: scheduledTerm,
+            },
+          );
+          if (existing.length > 0) continue;
           const payment = new Record(paymentCollection);
           payment.set("user", current.getString("user"));
           payment.set("subscription", current.id);
           payment.set("name", current.getString("name"));
           payment.set("amount", current.getFloat("amount"));
           payment.set("currency", current.getString("currency"));
-          payment.set("paid_on", `${scheduledFor} 00:00:00.000Z`);
-          payment.set("scheduled_for", `${scheduledFor} 00:00:00.000Z`);
+          payment.set("paid_on", scheduledTerm);
+          payment.set("scheduled_for", scheduledTerm);
           txApp.save(payment);
         }
         current.set("next_payment", `${nextPayment} 00:00:00.000Z`);

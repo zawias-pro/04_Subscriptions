@@ -3,9 +3,10 @@ import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Modal } from './Modal.tsx'
-import { fieldErrorClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './ui.ts'
+import { fieldErrorClass, formatDate, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './ui.ts'
 import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
+import { needsPastDueDecision, skipPastDue, type PastDuePolicy } from '../domain/operations.ts'
 import {
   anchorLabel,
   effectiveCycleDays,
@@ -95,6 +96,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const rates = useAppStore((state) => state.rates)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [pendingPastDue, setPendingPastDue] = useState<{ input: SubscriptionInput; nextPayment: string } | null>(
+    null,
+  )
   const currencyOptions = Array.from(
     new Set([
       ...PRESET_CURRENCIES,
@@ -152,8 +157,22 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
     return subscription ? 'Zapisz zmiany' : 'Dodaj pozycję'
   }
 
+  const finish = async (input: SubscriptionInput, pastDuePolicy?: PastDuePolicy) => {
+    setSubmitError(null)
+    setSaving(true)
+    try {
+      await saveSubscription(input, subscription?.id, pastDuePolicy)
+      onClose()
+    } catch (error) {
+      setSubmitError(errorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
+    setPendingPastDue(null)
     const { anchorKind: kind, anchorValue, ...fields } = values
     const anchor = formatAnchor(toAnchorSpec(kind, anchorValue))
     const input: SubscriptionInput = {
@@ -163,16 +182,15 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
       anchor,
       notes: fields.notes.trim(),
     }
-    try {
-      await saveSubscription(input, subscription?.id)
-      onClose()
-    } catch (error) {
-      setSubmitError(errorMessage(error))
+    if (needsPastDueDecision(subscription, input)) {
+      setPendingPastDue({ input, nextPayment: skipPastDue(input).next_payment })
+      return
     }
+    await finish(input)
   })
 
   return (
-    <Modal title={subscription ? 'Edytuj pozycję' : 'Nowa pozycja'} onClose={onClose} closeDisabled={isSubmitting}>
+    <Modal title={subscription ? 'Edytuj pozycję' : 'Nowa pozycja'} onClose={onClose} closeDisabled={isSubmitting || saving}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="sub-name" className={labelClass}>
@@ -338,14 +356,51 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className={secondaryButtonClass} onClick={onClose} disabled={isSubmitting}>
-            Anuluj
-          </button>
-          <button type="submit" className={primaryButtonClass} disabled={isSubmitting}>
-            {submitLabel()}
-          </button>
-        </div>
+        {pendingPastDue ? (
+          <div className="rounded-lg border border-warning-line bg-warning-soft p-3 text-sm text-ink">
+            <p className="font-medium">Termin {formatDate(pendingPastDue.input.next_payment)} jest zaległy dla aktywnej subskrypcji.</p>
+            <p className="mt-1 text-ink-2">
+              Bez wyboru cron wygenerowałby płatności za wszystkie terminy do dziś. Wybierz, co zrobić z zaległościami.
+            </p>
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setPendingPastDue(null)}
+                disabled={saving}
+              >
+                Anuluj
+              </button>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => void finish(pendingPastDue.input, 'generate')}
+                disabled={saving}
+              >
+                Zostaw termin i wygeneruj zaległe
+              </button>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={() =>
+                  void finish({ ...pendingPastDue.input, next_payment: pendingPastDue.nextPayment }, 'skip')
+                }
+                disabled={saving}
+              >
+                Przenieś na {formatDate(pendingPastDue.nextPayment)} bez zaległych
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" className={secondaryButtonClass} onClick={onClose} disabled={isSubmitting || saving}>
+              Anuluj
+            </button>
+            <button type="submit" className={primaryButtonClass} disabled={isSubmitting || saving}>
+              {submitLabel()}
+            </button>
+          </div>
+        )}
       </form>
     </Modal>
   )

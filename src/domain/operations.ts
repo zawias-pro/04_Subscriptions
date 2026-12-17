@@ -20,6 +20,7 @@ import {
   isValidIsoDate,
   nextPaymentAfterPaid,
   todayIsoDate,
+  todayIsoDateInWarsaw,
 } from './schedule.ts'
 import { roundRate, usedCurrenciesWithoutRate } from './money.ts'
 import {
@@ -36,6 +37,34 @@ import {
 export type PaidResult = {
   nextPayment: string
   skipped: number
+}
+
+export type PastDuePolicy = 'generate' | 'skip'
+
+const pastDueErrorMessage =
+  'Pozycja byłaby aktywną subskrypcją z zaległym terminem. Wybierz past_due: "skip" (przenieś termin na przyszłość bez zaległych płatności) albo "generate" (zostaw termin i wygeneruj zaległe płatności).'
+
+export const needsPastDueDecision = (
+  previous: Pick<Subscription, 'type' | 'status' | 'next_payment'> | null,
+  next: Pick<SubscriptionInput, 'type' | 'status' | 'next_payment'>,
+  today: string = todayIsoDateInWarsaw(),
+): boolean => {
+  if (!next.next_payment || next.type !== 'subscription' || next.status !== 'active') return false
+  if (next.next_payment > today) return false
+  if (
+    previous &&
+    previous.type === 'subscription' &&
+    previous.status === 'active' &&
+    previous.next_payment === next.next_payment
+  ) {
+    return false
+  }
+  return true
+}
+
+export const skipPastDue = (input: SubscriptionInput, today: string = todayIsoDateInWarsaw()): SubscriptionInput => {
+  const { nextPayment } = nextPaymentAfterPaid(input.next_payment, input.cycle_days, input.anchor, today)
+  return { ...input, next_payment: nextPayment }
 }
 
 export type PaymentUpdateInput = Omit<PaymentInput, 'subscription'>
@@ -149,12 +178,29 @@ export const saveSubscriptionOperation = async (
   user: AuthUser,
   input: SubscriptionInput,
   id?: string,
+  pastDuePolicy?: PastDuePolicy,
 ): Promise<Subscription> => {
-  const normalized = normalizeSubscriptionInput(input)
+  const previous = id
+    ? toSubscription((await client.collection('subscriptions').getOne(id)) as SubscriptionRecord)
+    : null
+  let normalized = normalizeSubscriptionInput(input)
+  const requestOptions: { query?: Record<string, string> } = {}
+  if (needsPastDueDecision(previous, normalized)) {
+    if (!pastDuePolicy) throw new Error(pastDueErrorMessage)
+    if (pastDuePolicy === 'skip') {
+      normalized = skipPastDue(normalized)
+    } else {
+      requestOptions.query = { past_due: 'generate' }
+    }
+  }
   const payload = subscriptionPayload(normalized)
   const record = id
-    ? ((await client.collection('subscriptions').update(id, payload)) as SubscriptionRecord)
-    : ((await client.collection('subscriptions').create({ ...payload, user: user.id })) as SubscriptionRecord)
+    ? ((await client
+        .collection('subscriptions')
+        .update(id, payload, requestOptions)) as SubscriptionRecord)
+    : ((await client
+        .collection('subscriptions')
+        .create({ ...payload, user: user.id }, requestOptions)) as SubscriptionRecord)
   return toSubscription(record)
 }
 

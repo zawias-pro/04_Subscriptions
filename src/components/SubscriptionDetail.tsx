@@ -37,6 +37,11 @@ const occurrenceLabel = (offset: number): string => {
   return `+${offset}`
 }
 
+const weekdayLabel = (isoDate: string): string =>
+  new Intl.DateTimeFormat('pl-PL', { weekday: 'short', timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T00:00:00Z`),
+  )
+
 type SubscriptionDetailProps = {
   subscription: Subscription
   onBack: () => void
@@ -45,6 +50,7 @@ type SubscriptionDetailProps = {
 const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) => {
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const rates = useAppStore((state) => state.rates)
+  const payments = useAppStore((state) => state.payments)
   const markPaid = useAppStore((state) => state.markPaid)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -57,8 +63,15 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
     subscription.currency === baseCurrency
       ? null
       : convertToBase(subscription.amount, subscription.currency, baseCurrency, rates)
-  const occurrences = subscription.next_payment
-    ? simulateOccurrences(subscription.next_payment, subscription.cycle_days, subscription.anchor, 2, 6)
+  const history = payments
+    .filter((item) => item.subscription === subscription.id)
+    .slice()
+    .sort(
+      (left, right) =>
+        left.paid_on.localeCompare(right.paid_on) || left.scheduled_for.localeCompare(right.scheduled_for),
+    )
+  const forecast = subscription.next_payment
+    ? simulateOccurrences(subscription.next_payment, subscription.cycle_days, subscription.anchor, 0, 5)
     : []
   const days = subscription.next_payment ? daysUntil(subscription.next_payment, today) : null
 
@@ -184,48 +197,69 @@ const SubscriptionDetail = ({ subscription, onBack }: SubscriptionDetailProps) =
 
       <section className={tableCardClass}>
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-3 py-2">
-          <h3 className="text-sm font-semibold text-ink">Symulacja płatności</h3>
-          <span className="text-xs text-ink-2">2 wystąpienia wstecz i 6 do przodu od następnej płatności</span>
+          <h3 className="text-sm font-semibold text-ink">Historia i prognoza płatności</h3>
+          <span className="text-xs text-ink-2">
+            {history.length} płatności w historii, {forecast.length} w prognozie
+          </span>
         </div>
-        {!subscription.next_payment ? (
+        {history.length === 0 && forecast.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-ink-2">
-            Pozycja nie ma daty następnej płatności, więc nie można pokazać symulacji.
+            Brak płatności w historii i brak daty następnej płatności do prognozy.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th className={thClass}>Wystąpienie</th>
-                  <th className={thClass}>Data</th>
-                  <th className={`${thClass} hidden sm:table-cell`}>Dzień tygodnia</th>
-                  <th className={`${thClass} text-right`}>Kwota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {occurrences.map((item) => (
-                  <tr
-                    key={item.offset}
-                    className={`${tableRowClass} ${item.offset === 0 ? 'bg-accent-soft font-semibold' : ''}`}
-                  >
-                    <td className={`${tdClass} ${item.offset === 0 ? 'text-accent' : 'text-ink-2'}`}>
-                      {occurrenceLabel(item.offset)}
-                    </td>
-                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.date)}</td>
-                    <td className={`${tdClass} hidden text-ink-2 sm:table-cell`}>
-                      {new Intl.DateTimeFormat('pl-PL', { weekday: 'short', timeZone: 'UTC' }).format(
-                        new Date(`${item.date}T00:00:00Z`),
-                      )}
-                    </td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      {subscription.estimated ? 'ok. ' : ''}
-                      {formatMoney(subscription.amount, subscription.currency)}
-                    </td>
+          <>
+            {history.length === 0 ? (
+              <p className="border-b border-line px-3 py-2 text-xs text-ink-2">Brak zapisanych płatności w historii.</p>
+            ) : null}
+            <div className="overflow-x-auto">
+              <table className={tableClass}>
+                <thead>
+                  <tr>
+                    <th className={thClass}>Wystąpienie</th>
+                    <th className={thClass}>Termin</th>
+                    <th className={`${thClass} hidden sm:table-cell`}>Dzień tygodnia</th>
+                    <th className={`${thClass} text-right`}>Kwota</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {history.map((item) => (
+                    <tr key={item.id} className={tableRowClass}>
+                      <td className={tdClass}>
+                        <span className="font-medium">Opłacono</span>
+                        <span className="ml-1.5 text-xs text-ink-2 tabular-nums">{formatDate(item.paid_on)}</span>
+                      </td>
+                      <td className={`${tdClass} tabular-nums`}>{formatDate(item.scheduled_for)}</td>
+                      <td className={`${tdClass} hidden text-ink-2 sm:table-cell`}>{weekdayLabel(item.scheduled_for)}</td>
+                      <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                        {formatMoney(item.amount, item.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                  {forecast.map((item) => (
+                    <tr
+                      key={`forecast-${item.offset}`}
+                      className={`${tableRowClass} ${item.offset === 0 ? 'bg-accent-soft font-semibold' : ''}`}
+                    >
+                      <td className={`${tdClass} ${item.offset === 0 ? 'text-accent' : 'text-ink-2'}`}>
+                        {occurrenceLabel(item.offset)}
+                      </td>
+                      <td className={`${tdClass} tabular-nums`}>{formatDate(item.date)}</td>
+                      <td className={`${tdClass} hidden text-ink-2 sm:table-cell`}>{weekdayLabel(item.date)}</td>
+                      <td className={`${tdClass} text-right tabular-nums`}>
+                        {subscription.estimated ? 'ok. ' : ''}
+                        {formatMoney(subscription.amount, subscription.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!subscription.next_payment ? (
+              <p className="border-t border-line px-3 py-2 text-xs text-ink-2">
+                Pozycja nie ma daty następnej płatności, więc prognoza jest niedostępna.
+              </p>
+            ) : null}
+          </>
         )}
       </section>
 

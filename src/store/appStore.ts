@@ -18,6 +18,7 @@ import {
   saveSettingsOperation,
   saveSubscriptionOperation,
   updatePaymentOperation,
+  type PastDuePolicy,
   type PaidResult,
 } from '../domain/operations.ts'
 import { pb } from '../lib/pocketbase.ts'
@@ -51,7 +52,7 @@ type AppState = {
   clearError: () => void
   reportError: (message: string) => void
   saveSettings: (baseCurrency: Currency, rates: Array<{ code: Currency; rate_to_base: number }>) => Promise<void>
-  saveSubscription: (input: SubscriptionInput, id?: string) => Promise<void>
+  saveSubscription: (input: SubscriptionInput, id?: string, pastDuePolicy?: PastDuePolicy) => Promise<void>
   deleteSubscription: (id: string) => Promise<void>
   markPaid: (id: string) => Promise<PaidResult>
   addPayment: (input: PaymentInput) => Promise<void>
@@ -175,10 +176,10 @@ const createAppStore = (client: PocketBase) => {
       })
     },
 
-    saveSubscription: async (input, id) => {
+    saveSubscription: async (input, id, pastDuePolicy) => {
       const user = get().authUser
       if (!user) throw new Error('Brak zalogowanego użytkownika.')
-      await saveSubscriptionOperation(client, user, input, id)
+      await saveSubscriptionOperation(client, user, input, id, pastDuePolicy)
       await get().loadData()
     },
 

@@ -157,13 +157,22 @@ test('remote MCP authenticates with a personal token and exposes account actions
       return { isError: false, data: JSON.parse(text) }
     }
 
+    const warsawToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' })
+    const shiftDays = (iso, days) => {
+      const date = new Date(`${iso}T00:00:00.000Z`)
+      date.setUTCDate(date.getUTCDate() + days)
+      return date.toISOString().slice(0, 10)
+    }
+    const futureFirst = shiftDays(warsawToday, 20)
+    const futureSecond = shiftDays(warsawToday, 45)
+
     const createdSub = await callTool('create_subscription', {
       name: 'Netflix',
       amount: 50,
       currency: 'PLN',
       cycle_days: 30,
       anchor: '',
-      next_payment: '2026-12-20',
+      next_payment: futureFirst,
       status: 'active',
       type: 'subscription',
       notes: '',
@@ -172,14 +181,14 @@ test('remote MCP authenticates with a personal token and exposes account actions
     })
     assert.equal(createdSub.isError, false, createdSub.text)
     assert.equal(createdSub.data.subscription.name, 'Netflix')
-    assert.equal(createdSub.data.subscription.next_payment, '2026-12-20')
+    assert.equal(createdSub.data.subscription.next_payment, futureFirst)
 
     const createdInvoice = await callTool('create_subscription', {
       name: 'Faktura',
       amount: 120,
       currency: 'PLN',
       cycle_days: 30,
-      next_payment: '2026-12-31',
+      next_payment: futureSecond,
       type: 'invoice',
     })
     assert.equal(createdInvoice.isError, false, createdInvoice.text)
@@ -195,7 +204,7 @@ test('remote MCP authenticates with a personal token and exposes account actions
     const manualPaid = await callTool('mark_paid', { id: invoiceId })
     assert.equal(manualPaid.isError, false, manualPaid.text)
     assert.equal(manualPaid.data.skipped, 0)
-    assert.ok(manualPaid.data.nextPayment > '2026-12-31')
+    assert.ok(manualPaid.data.nextPayment > futureSecond)
 
     const addedPayment = await callTool('add_payment', {
       subscription: invoiceId,
@@ -213,8 +222,8 @@ test('remote MCP authenticates with a personal token and exposes account actions
       name: 'Faktura korekta',
       amount: 130,
       currency: 'PLN',
-      paid_on: '2026-12-18',
-      scheduled_for: '2027-01-31',
+      paid_on: warsawToday,
+      scheduled_for: shiftDays(warsawToday, 120),
     })
     assert.equal(updatedPayment.isError, false, updatedPayment.text)
     assert.equal(updatedPayment.data.payment.amount, 130)
@@ -243,6 +252,56 @@ test('remote MCP authenticates with a personal token and exposes account actions
     assert.equal(summary.isError, false, summary.text)
     assert.equal(summary.data.base_currency, 'PLN')
     assert.equal(summary.data.subscriptions, 2)
+
+    const pastInvoice = await callTool('update_subscription', {
+      id: invoiceId,
+      name: 'Faktura',
+      amount: 120,
+      currency: 'PLN',
+      cycle_days: 30,
+      anchor: '',
+      next_payment: shiftDays(warsawToday, -5),
+      status: 'active',
+      type: 'invoice',
+      notes: '',
+      lead_days: 7,
+      estimated: false,
+    })
+    assert.equal(pastInvoice.isError, false, pastInvoice.text)
+    const blockedSwitch = await callTool('update_subscription', {
+      id: invoiceId,
+      name: 'Faktura',
+      amount: 120,
+      currency: 'PLN',
+      cycle_days: 30,
+      anchor: '',
+      next_payment: shiftDays(warsawToday, -5),
+      status: 'active',
+      type: 'subscription',
+      notes: '',
+      lead_days: 7,
+      estimated: false,
+    })
+    assert.equal(blockedSwitch.isError, true)
+    assert.match(blockedSwitch.text, /past_due/)
+    const skippedSwitch = await callTool('update_subscription', {
+      id: invoiceId,
+      name: 'Faktura',
+      amount: 120,
+      currency: 'PLN',
+      cycle_days: 30,
+      anchor: '',
+      next_payment: shiftDays(warsawToday, -5),
+      status: 'active',
+      type: 'subscription',
+      notes: '',
+      lead_days: 7,
+      estimated: false,
+      past_due: 'skip',
+    })
+    assert.equal(skippedSwitch.isError, false, skippedSwitch.text)
+    assert.equal(skippedSwitch.data.subscription.type, 'subscription')
+    assert.ok(skippedSwitch.data.subscription.next_payment > warsawToday)
 
     const deletedPayment = await callTool('delete_payment', { id: paymentId })
     assert.equal(deletedPayment.isError, false, deletedPayment.text)

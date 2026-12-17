@@ -18,6 +18,7 @@ import {
   saveSettingsOperation,
   saveSubscriptionOperation,
   updatePaymentOperation,
+  type PastDuePolicy,
 } from '../src/domain/operations.ts'
 import {
   activeAnnualTotal,
@@ -92,6 +93,10 @@ const paymentRequiredShape = {
 }
 
 type SubscriptionToolInput = SubscriptionInput
+
+const pastDueShape = {
+  past_due: z.enum(['generate', 'skip']).optional(),
+}
 
 type PaymentToolInput = {
   name: string
@@ -210,20 +215,21 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'create_subscription', {
     title: 'Create subscription',
-    description: 'Create a subscription, invoice or annual fee. Anchors are validated and cycle_days is normalized to the effective anchor cycle.',
-    inputSchema: subscriptionCreateShape,
-  }, async (args: SubscriptionToolInput) => {
-    const subscription = await saveSubscriptionOperation(context.client, context.user, args)
+    description: 'Create a subscription, invoice or annual fee. Anchors are validated and cycle_days is normalized to the effective anchor cycle. An active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments.',
+    inputSchema: { ...subscriptionCreateShape, ...pastDueShape },
+  }, async (args: SubscriptionToolInput & { past_due?: PastDuePolicy }) => {
+    const { past_due: pastDue, ...input } = args
+    const subscription = await saveSubscriptionOperation(context.client, context.user, input, undefined, pastDue)
     return { subscription }
   })
 
   tool(server, 'update_subscription', {
     title: 'Update subscription',
-    description: 'Replace all editable fields of an existing subscription.',
-    inputSchema: { id: z.string().min(1), ...subscriptionRequiredShape },
-  }, async (args: SubscriptionToolInput & { id: string }) => {
-    const { id, ...input } = args
-    const subscription = await saveSubscriptionOperation(context.client, context.user, input, id)
+    description: 'Replace all editable fields of an existing subscription. Changing type to an active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments.',
+    inputSchema: { id: z.string().min(1), ...subscriptionRequiredShape, ...pastDueShape },
+  }, async (args: SubscriptionToolInput & { id: string; past_due?: PastDuePolicy }) => {
+    const { id, past_due: pastDue, ...input } = args
+    const subscription = await saveSubscriptionOperation(context.client, context.user, input, id, pastDue)
     return { subscription }
   })
 

@@ -100,6 +100,12 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     const userB = await createUser('b@example.com')
     const tokenA = await auth('users', 'a@example.com', 'user-pass-1234')
     const tokenB = await auth('users', 'b@example.com', 'user-pass-1234')
+    const warsawToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' })
+    const shiftDays = (iso, days) => {
+      const date = new Date(`${iso}T00:00:00.000Z`)
+      date.setUTCDate(date.getUTCDate() + days)
+      return date.toISOString().slice(0, 10)
+    }
 
     const subPayload = {
       user: userA.id,
@@ -108,7 +114,7 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       currency: 'EUR',
       cycle_days: 30,
       anchor: '',
-      next_payment: '2026-12-16 00:00:00.000Z',
+      next_payment: `${shiftDays(warsawToday, 30)} 00:00:00.000Z`,
       status: 'active',
       type: 'subscription',
       notes: '',
@@ -251,7 +257,7 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
           ...subPayload,
           name: 'Xbox',
           currency: 'CZK',
-          next_payment: '2026-12-20 00:00:00.000Z',
+          next_payment: `${shiftDays(warsawToday, 40)} 00:00:00.000Z`,
         }),
       },
       tokenA,
@@ -346,7 +352,7 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
 
     const autoSub = await api(
       '/api/collections/subscriptions/records',
-      { method: 'POST', body: JSON.stringify({ ...subPayload, name: 'Auto batch', next_payment: '2026-12-16 00:00:00.000Z' }) },
+      { method: 'POST', body: JSON.stringify({ ...subPayload, name: 'Auto batch', next_payment: `${shiftDays(warsawToday, 50)} 00:00:00.000Z` }) },
       tokenA,
     )
     assert.equal(autoSub.status, 200)
@@ -365,14 +371,22 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     const autoAfter = await api(`/api/collections/subscriptions/records/${autoSub.body.id}`, {}, tokenA)
     assert.equal(autoAfter.body.next_payment, '2027-01-15 00:00:00.000Z')
 
-    const warsawToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Warsaw' })
-    const shiftDays = (iso, days) => {
-      const date = new Date(`${iso}T00:00:00.000Z`)
-      date.setUTCDate(date.getUTCDate() + days)
-      return date.toISOString().slice(0, 10)
-    }
-    const dueSub = await api(
+    const blockedPastCreate = await api(
       '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Blocked past',
+          next_payment: `${shiftDays(warsawToday, -1)} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(blockedPastCreate.status, 400, JSON.stringify(blockedPastCreate.body))
+
+    const dueSub = await api(
+      '/api/collections/subscriptions/records?past_due=generate',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -384,9 +398,9 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       },
       tokenA,
     )
-    assert.equal(dueSub.status, 200)
+    assert.equal(dueSub.status, 200, JSON.stringify(dueSub.body))
     const overdueSub = await api(
-      '/api/collections/subscriptions/records',
+      '/api/collections/subscriptions/records?past_due=generate',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -398,7 +412,51 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       },
       tokenA,
     )
-    assert.equal(overdueSub.status, 200)
+    assert.equal(overdueSub.status, 200, JSON.stringify(overdueSub.body))
+
+    const collisionSub = await api(
+      '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Cron collision',
+          type: 'invoice',
+          next_payment: `${shiftDays(warsawToday, -10)} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(collisionSub.status, 200, JSON.stringify(collisionSub.body))
+    const collisionPayment = await api(
+      '/api/collections/payments/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          user: userA.id,
+          subscription: collisionSub.body.id,
+          name: 'Cron collision',
+          amount: 100,
+          currency: 'EUR',
+          paid_on: `${shiftDays(warsawToday, -10)} 00:00:00.000Z`,
+          scheduled_for: `${shiftDays(warsawToday, -10)} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(collisionPayment.status, 200, JSON.stringify(collisionPayment.body))
+    const blockedTypeChange = await api(
+      `/api/collections/subscriptions/records/${collisionSub.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ type: 'subscription' }) },
+      tokenA,
+    )
+    assert.equal(blockedTypeChange.status, 400, JSON.stringify(blockedTypeChange.body))
+    const allowedTypeChange = await api(
+      `/api/collections/subscriptions/records/${collisionSub.body.id}?past_due=generate`,
+      { method: 'PATCH', body: JSON.stringify({ type: 'subscription' }) },
+      tokenA,
+    )
+    assert.equal(allowedTypeChange.status, 200, JSON.stringify(allowedTypeChange.body))
 
     const cronRun = await api('/api/crons/auto_pay_subscriptions', { method: 'POST' }, admin)
     assert.equal(cronRun.status, 204, JSON.stringify(cronRun.body))
@@ -409,7 +467,12 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     assert.equal(dueAfter.body.next_payment.slice(0, 10), shiftDays(warsawToday, 30))
     const overdueAfter = await api(`/api/collections/subscriptions/records/${overdueSub.body.id}`, {}, tokenA)
     assert.equal(overdueAfter.body.next_payment.slice(0, 10), shiftDays(warsawToday, 15))
+    const collisionAfter = await api(`/api/collections/subscriptions/records/${collisionSub.body.id}`, {}, tokenA)
+    assert.equal(collisionAfter.body.next_payment.slice(0, 10), shiftDays(warsawToday, 20))
     const paymentsList = await api('/api/collections/payments/records?perPage=200', {}, admin)
+    const collisionPayments = paymentsList.body.items.filter((item) => item.subscription === collisionSub.body.id)
+    assert.equal(collisionPayments.length, 1)
+    assert.equal(collisionPayments[0].scheduled_for.slice(0, 10), shiftDays(warsawToday, -10))
     const duePayments = paymentsList.body.items.filter((item) => item.subscription === dueSub.body.id)
     assert.equal(duePayments.length, 1)
     assert.equal(duePayments[0].paid_on.slice(0, 10), warsawToday)
