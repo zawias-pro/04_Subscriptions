@@ -35,7 +35,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     environment:
-      POCKETBASE_URL: http://pocketbase:8090
+      POCKETBASE_URL: http://04-subscriptions_pocketbase_1:8090
       PORT: "3000"
       APP_VERSION: ${SUBSCRIPTIONS_VERSION:?}
     expose:
