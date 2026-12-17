@@ -6,10 +6,11 @@ import { PastPayments } from './PastPayments.tsx'
 import { PaymentRegister } from './PaymentRegister.tsx'
 import { Register } from './Register.tsx'
 import { RatesPanel } from './RatesPanel.tsx'
+import { ApiTokensPanel } from './ApiTokensPanel.tsx'
 import { SubscriptionDetail } from './SubscriptionDetail.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
 
-type Tab = 'upcoming' | 'past' | 'payments' | 'register' | 'rates'
+type Tab = 'upcoming' | 'past' | 'payments' | 'register' | 'rates' | 'api'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'upcoming', label: 'Nadchodzące' },
@@ -17,6 +18,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'payments', label: 'Rejestr płatności' },
   { id: 'register', label: 'Rejestr' },
   { id: 'rates', label: 'Kursy walut' },
+  { id: 'api', label: 'API' },
 ]
 
 const Dashboard = () => {
@@ -120,6 +122,7 @@ const Dashboard = () => {
                 {tab === 'payments' ? <PaymentRegister onSelect={setSelectedId} /> : null}
                 {tab === 'register' ? <Register onSelect={setSelectedId} /> : null}
                 {tab === 'rates' ? <RatesPanel /> : null}
+                {tab === 'api' ? <ApiTokensPanel /> : null}
               </>
             )}
           </>

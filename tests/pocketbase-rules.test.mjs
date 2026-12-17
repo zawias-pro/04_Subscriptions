@@ -118,6 +118,68 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     const subA = await api('/api/collections/subscriptions/records', { method: 'POST', body: JSON.stringify(subPayload) }, tokenA)
     assert.equal(subA.status, 200, JSON.stringify(subA.body))
 
+    const unauthToken = await api('/api/subscriptions/tokens', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'No auth' }),
+    })
+    assert.ok(unauthToken.status === 401 || unauthToken.status === 403)
+    const createdToken = await api(
+      '/api/subscriptions/tokens',
+      { method: 'POST', body: JSON.stringify({ name: 'MCP client' }) },
+      tokenA,
+    )
+    assert.equal(createdToken.status, 201, JSON.stringify(createdToken.body))
+    assert.match(String(createdToken.body.token), /^sub_[A-Za-z0-9]+$/)
+    const tokenListA = await api('/api/collections/api_tokens/records', {}, tokenA)
+    assert.equal(tokenListA.status, 200)
+    assert.equal(tokenListA.body.items.length, 1)
+    assert.equal(tokenListA.body.items[0].name, 'MCP client')
+    assert.equal('token_hash' in tokenListA.body.items[0], false)
+    const tokenListB = await api('/api/collections/api_tokens/records', {}, tokenB)
+    assert.equal(tokenListB.status, 200)
+    assert.equal(tokenListB.body.items.length, 0)
+    const patchTokenA = await api(
+      `/api/collections/api_tokens/records/${createdToken.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ name: 'Hacked' }) },
+      tokenA,
+    )
+    assert.ok(patchTokenA.status === 403 || patchTokenA.status === 404)
+    const deleteTokenB = await api(
+      `/api/collections/api_tokens/records/${createdToken.body.id}`,
+      { method: 'DELETE' },
+      tokenB,
+    )
+    assert.ok(deleteTokenB.status === 403 || deleteTokenB.status === 404)
+    const session = await api('/api/subscriptions/session', {
+      method: 'POST',
+      headers: { 'X-API-Token': createdToken.body.token },
+    })
+    assert.equal(session.status, 200, JSON.stringify(session.body))
+    assert.equal(session.body.record.id, userA.id)
+    assert.equal(typeof session.body.token, 'string')
+    const subViaSession = await api(
+      `/api/collections/subscriptions/records/${subA.body.id}`,
+      {},
+      session.body.token,
+    )
+    assert.equal(subViaSession.status, 200)
+    const badSession = await api('/api/subscriptions/session', {
+      method: 'POST',
+      headers: { 'X-API-Token': 'sub_invalid' },
+    })
+    assert.equal(badSession.status, 401)
+    const deleteTokenA = await api(
+      `/api/collections/api_tokens/records/${createdToken.body.id}`,
+      { method: 'DELETE' },
+      tokenA,
+    )
+    assert.equal(deleteTokenA.status, 204)
+    const revokedSession = await api('/api/subscriptions/session', {
+      method: 'POST',
+      headers: { 'X-API-Token': createdToken.body.token },
+    })
+    assert.equal(revokedSession.status, 401)
+
     for (const [label, overrides] of [
       ['invalid anchor text', { name: 'Bad 1', anchor: 'co miesiąc' }],
       ['out-of-range day anchor', { name: 'Bad 2', anchor: 'dzień 32' }],

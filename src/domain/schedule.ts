@@ -245,6 +245,17 @@ export const todayIsoDate = (now: Date = new Date()): string => {
   return `${year}-${month}-${day}`
 }
 
+export const todayIsoDateInWarsaw = (now: Date = new Date()): string => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Warsaw',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const value = (type: string): string => parts.find((part) => part.type === type)?.value ?? ''
+  return `${value('year')}-${value('month')}-${value('day')}`
+}
+
 export const daysUntil = (isoDate: string, todayIso: string): number =>
   Math.round((parseIsoDate(isoDate).getTime() - parseIsoDate(todayIso).getTime()) / DAY_MS)
 

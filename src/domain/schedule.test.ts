@@ -6,6 +6,7 @@ import {
   cycleLabel,
   daysUntil,
   effectiveCycleDays,
+  todayIsoDateInWarsaw,
   formatAnchor,
   isDateAlignedWithAnchor,
   isValidAnchor,
@@ -156,6 +157,12 @@ test('date alignment with anchor rejects dates outside the anchor grid', () => {
   assert.equal(isDateAlignedWithAnchor('2026-12-31', 'koniec kwartału'), true)
   assert.equal(isDateAlignedWithAnchor('2026-10-15', 'koniec kwartału'), false)
   assert.equal(isDateAlignedWithAnchor('2026-02-31', 'dzień 5'), false)
+})
+
+test('Warsaw date crosses midnight at the UTC boundary', () => {
+  assert.equal(todayIsoDateInWarsaw(new Date('2026-12-16T22:59:59.000Z')), '2026-12-16')
+  assert.equal(todayIsoDateInWarsaw(new Date('2026-12-16T23:00:00.000Z')), '2026-12-17')
+  assert.equal(todayIsoDateInWarsaw(new Date('2026-07-15T22:30:00.000Z')), '2026-07-16')
 })
 
 test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {

@@ -48,6 +48,8 @@ jobs:
             dockerfile: installation/frontend/Containerfile
           - name: pocketbase
             dockerfile: installation/pocketbase/Containerfile
+          - name: mcp
+            dockerfile: installation/mcp/Containerfile
     steps:
       - uses: actions/checkout@v4
 

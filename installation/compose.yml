@@ -28,6 +28,24 @@ services:
       timeout: 5s
       retries: 5
 
+  mcp:
+    image: ghcr.io/zawias-pro/04-subscriptions-mcp:${SUBSCRIPTIONS_VERSION:?}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      POCKETBASE_URL: http://pocketbase:8090
+      PORT: "3000"
+      APP_VERSION: ${SUBSCRIPTIONS_VERSION:?}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 networks:
   default:
     name: infra_proxy

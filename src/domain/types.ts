@@ -64,3 +64,11 @@ export type Payment = {
 export type SubscriptionInput = Omit<Subscription, 'id' | 'user'>
 
 export type PaymentInput = Omit<Payment, 'id' | 'user'>
+
+export type ApiToken = {
+  id: string
+  user: string
+  name: string
+  created: string
+  last_used_at: string
+}

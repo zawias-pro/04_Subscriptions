@@ -1,14 +1,23 @@
 # 04_Subscriptions
 
 Online-only PWA for a subscription register, upcoming and past payments, a
-payment register with every `zapłacono` event and manually entered exchange
-rates. The app is split into tabs for upcoming payments, past payments from the
-last 30 days, the payment register, the register and rates. React and Vite
-frontend, PocketBase backend with per-user API rules and SQLite data in
-`pb_data`. Entries of type `subskrypcja` (subscriptions) settle automatically
-when due by the PocketBase cron job `auto_pay_subscriptions` every 5 minutes;
-the manual `Zapłacone` action and the payment register apply to invoices and
-annual fees. Every payment event can be edited or deleted by its owner.
+payment register with every `zapłacono` event, manually entered exchange rates
+and remote MCP control. The app is split into tabs for upcoming payments, past
+payments from the last 30 days, the payment register, the register, rates and
+API tokens. React and Vite frontend, PocketBase backend with per-user API rules
+and SQLite data in `pb_data`, and a Node MCP server exposed at `/mcp`. Entries
+of type `subskrypcja` (subscriptions) settle automatically when due by the
+PocketBase cron job `auto_pay_subscriptions` every 5 minutes; the manual
+`Zapłacone` action and the payment register apply to invoices and annual fees.
+Every payment event can be edited or deleted by its owner.
+
+Each user creates personal API tokens in the `API` tab. A token is shown once,
+stored only as a SHA-256 hash and grants full access to that user's account.
+Clients call the remote MCP endpoint `https://04-subscriptions.zepec.eu/mcp`
+with `Authorization: Bearer <token>`; the same operations are available as MCP
+tools for subscriptions, payments and exchange rates. PocketBase REST remains
+protected by per-user rules and the short-lived session token obtained from the
+personal token.
 
 Preset currencies are PLN, EUR and USD, and every account can add custom
 three-letter currency codes (for example CZK) with a manual rate. Every account
@@ -55,6 +64,7 @@ and build, then publishes two `linux/amd64` images to GHCR:
 
 - `ghcr.io/zawias-pro/04-subscriptions-frontend:<version>`
 - `ghcr.io/zawias-pro/04-subscriptions-pocketbase:<version>`
+- `ghcr.io/zawias-pro/04-subscriptions-mcp:<version>`
 
 There are no floating tags. Production deployment pins the version and commit
 in the Zepec Ansible repository and runs `installation/compose.yml`.

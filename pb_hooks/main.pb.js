@@ -27,6 +27,56 @@ guardOwnerUpdate("subscriptions");
 guardOwnerUpdate("currency_rates");
 guardOwnerUpdate("payments");
 
+routerAdd(
+  "POST",
+  "/api/subscriptions/tokens",
+  (e) => {
+    const body = e.requestInfo().body;
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (name.length < 1 || name.length > 100) {
+      throw new BadRequestError("Nazwa tokenu musi mieć od 1 do 100 znaków.");
+    }
+    const token = "sub_" + $security.randomString(48);
+    const collection = e.app.findCollectionByNameOrId("api_tokens");
+    const record = new Record(collection);
+    record.set("user", e.auth.id);
+    record.set("name", name);
+    record.set("token_hash", $security.sha256(token));
+    e.app.save(record);
+    return e.json(201, {
+      id: record.id,
+      name: name,
+      token: token,
+      created: record.getString("created"),
+    });
+  },
+  $apis.requireAuth("users"),
+);
+
+routerAdd("POST", "/api/subscriptions/session", (e) => {
+  const token = e.request.header.get("X-API-Token");
+  if (!token) {
+    throw new UnauthorizedError("Brak tokenu API.");
+  }
+  const hash = $security.sha256(token);
+  const tokens = e.app.findRecordsByFilter(
+    "api_tokens",
+    "token_hash = {:hash}",
+    "",
+    1,
+    0,
+    { hash: hash },
+  );
+  if (tokens.length === 0) {
+    throw new UnauthorizedError("Nieprawidłowy token API.");
+  }
+  const tokenRecord = tokens[0];
+  const user = e.app.findRecordById("users", tokenRecord.getString("user"));
+  tokenRecord.set("last_used_at", new Date().toISOString().replace("T", " "));
+  e.app.save(tokenRecord);
+  return $apis.recordAuthResponse(e, user, "");
+});
+
 onRecordDeleteRequest((e) => {
   const rate = e.record;
   const userId = rate.getString("user");
