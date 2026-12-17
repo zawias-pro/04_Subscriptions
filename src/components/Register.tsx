@@ -116,7 +116,7 @@ const Register = ({ onSelect }: RegisterProps) => {
               {filtered.map((item) => {
                 return (
                   <tr key={item.id} className={tableRowClass}>
-                    <td className={`${tdClass} max-w-[150px] whitespace-normal break-words sm:max-w-[300px]`}>
+                    <td className={tdClass}>
                       <button
                         type="button"
                         onClick={() => onSelect(item.id)}
@@ -125,11 +125,6 @@ const Register = ({ onSelect }: RegisterProps) => {
                       >
                         {item.name}
                       </button>
-                      {item.notes ? (
-                        <div className="truncate text-[11px] text-ink-2" title={item.notes}>
-                          {item.notes}
-                        </div>
-                      ) : null}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
                       {item.estimated ? 'ok. ' : ''}
