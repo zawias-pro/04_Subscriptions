@@ -34,10 +34,9 @@ import {
   thClass,
 } from './ui.ts'
 
-const occurrenceLabel = (offset: number): string => {
-  if (offset === 0) return 'Następna'
-  if (offset < 0) return `${-offset} wstecz`
-  return `+${offset}`
+const forecastLabel = (offset: number): string => {
+  if (offset === 0) return 'Prognoza: następna'
+  return `Prognoza: +${offset}`
 }
 
 const weekdayLabel = (isoDate: string): string =>
@@ -45,13 +44,15 @@ const weekdayLabel = (isoDate: string): string =>
     new Date(`${isoDate}T00:00:00Z`),
   )
 
-type HistoryRow = {
+type TimelineRow = {
   key: string
   sortKey: string
   when: string
   title: string
   details: string
+  amount: string
   eventId?: string
+  highlight?: boolean
 }
 
 type SubscriptionDetailProps = {
@@ -95,17 +96,18 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     subscription.currency === baseCurrency
       ? null
       : convertToBase(subscription.amount, subscription.currency, baseCurrency, rates)
-  const eventRows: HistoryRow[] = payments
+  const eventRows: TimelineRow[] = payments
     .filter((item) => item.subscription === subscription.id)
     .map((item) => ({
       key: `event-${item.id}`,
       sortKey: `${item.paid_on}T00:00:00.000Z`,
       when: formatDate(item.paid_on),
       title: 'Zapłacono',
-      details: `${formatMoney(item.amount, item.currency)}; termin ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}`,
+      details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}`,
+      amount: formatMoney(item.amount, item.currency),
       eventId: item.id,
     }))
-  const changeRows: HistoryRow[] = paymentLogs.map((entry) => {
+  const changeRows: TimelineRow[] = paymentLogs.map((entry) => {
     const description = describeActionLog(entry)
     return {
       key: `log-${entry.id}`,
@@ -113,14 +115,25 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       when: formatDateTime(entry.created),
       title: description.title,
       details: description.details,
+      amount: '—',
     }
   })
-  const historyRows = [...changeRows, ...eventRows].sort((left, right) =>
-    right.sortKey.localeCompare(left.sortKey),
-  )
   const forecast = subscription.next_payment
     ? simulateOccurrences(subscription.next_payment, subscription.cycle_days, subscription.anchor, 0, 5)
     : []
+  const forecastRows: TimelineRow[] = forecast.map((item) => ({
+    key: `forecast-${item.offset}`,
+    sortKey: `${item.date}T00:00:00.000Z`,
+    when: formatDate(item.date),
+    title: forecastLabel(item.offset),
+    details: `Dzień tygodnia: ${weekdayLabel(item.date)}`,
+    amount: `${subscription.estimated ? 'ok. ' : ''}${formatMoney(subscription.amount, subscription.currency)}`,
+    highlight: item.offset === 0,
+  }))
+  const timelineRows = [...changeRows, ...eventRows, ...forecastRows].sort((left, right) =>
+    left.sortKey.localeCompare(right.sortKey),
+  )
+  const historyCount = changeRows.length + eventRows.length
   const days = subscription.next_payment ? daysUntil(subscription.next_payment, today) : null
 
   const pay = async () => {
@@ -252,34 +265,37 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-3 py-2">
           <h3 className="text-sm font-semibold text-ink">Historia i prognoza płatności</h3>
           <span className="text-xs text-ink-2">
-            {historyRows.length} w historii, {forecast.length} w prognozie
+            {historyCount} w historii, {forecastRows.length} w prognozie
           </span>
         </div>
 
-        <div className="border-b border-line bg-surface-2 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-          Historia płatności
-        </div>
         {historyError ? (
           <p className="border-b border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">{historyError}</p>
         ) : null}
-        {historyRows.length === 0 ? (
-          <p className="border-b border-line px-4 py-6 text-center text-sm text-ink-2">
-            Brak historii płatności.
-          </p>
+        {timelineRows.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-ink-2">Brak historii i prognozy płatności.</p>
         ) : (
-          <div className="overflow-x-auto border-b border-line">
+          <div className="overflow-x-auto">
             <table className={tableClass}>
               <thead>
                 <tr>
                   <th className={thClass}>Kiedy</th>
                   <th className={thClass}>Zdarzenie</th>
                   <th className={thClass}>Szczegóły</th>
+                  <th className={`${thClass} text-right`}>Kwota</th>
                 </tr>
               </thead>
               <tbody>
-                {historyRows.map((row) => (
-                  <tr key={row.key} className={tableRowClass}>
-                    <td className={`${tdClass} whitespace-nowrap tabular-nums text-ink-2`}>{row.when}</td>
+                {timelineRows.map((row) => (
+                  <tr
+                    key={row.key}
+                    className={`${tableRowClass} ${row.highlight ? 'bg-accent-soft font-semibold' : ''}`}
+                  >
+                    <td
+                      className={`${tdClass} whitespace-nowrap tabular-nums ${row.highlight ? 'text-accent' : 'text-ink-2'}`}
+                    >
+                      {row.when}
+                    </td>
                     <td className={tdClass}>
                       {row.eventId ? (
                         <button
@@ -291,49 +307,12 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                           {row.title}
                         </button>
                       ) : (
-                        <span className="font-medium">{row.title}</span>
+                        <span className={`font-medium ${row.highlight ? 'text-accent' : ''}`}>{row.title}</span>
                       )}
                     </td>
                     <td className={`${tdClass} whitespace-normal text-ink-2`}>{row.details}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="border-b border-line bg-surface-2 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-          Prognoza płatności (6 w przód)
-        </div>
-        {!subscription.next_payment ? (
-          <p className="px-4 py-6 text-center text-sm text-ink-2">
-            Płatność nie ma daty następnej płatności, więc prognoza jest niedostępna.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th className={thClass}>Wystąpienie</th>
-                  <th className={thClass}>Termin</th>
-                  <th className={`${thClass} hidden sm:table-cell`}>Dzień tygodnia</th>
-                  <th className={`${thClass} text-right`}>Kwota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {forecast.map((item) => (
-                  <tr
-                    key={`forecast-${item.offset}`}
-                    className={`${tableRowClass} ${item.offset === 0 ? 'bg-accent-soft font-semibold' : ''}`}
-                  >
-                    <td className={`${tdClass} ${item.offset === 0 ? 'text-accent' : 'text-ink-2'}`}>
-                      {occurrenceLabel(item.offset)}
-                    </td>
-                    <td className={`${tdClass} tabular-nums`}>{formatDate(item.date)}</td>
-                    <td className={`${tdClass} hidden text-ink-2 sm:table-cell`}>{weekdayLabel(item.date)}</td>
-                    <td className={`${tdClass} text-right tabular-nums`}>
-                      {subscription.estimated ? 'ok. ' : ''}
-                      {formatMoney(subscription.amount, subscription.currency)}
+                    <td className={`${tdClass} text-right tabular-nums ${row.highlight ? 'text-accent' : ''}`}>
+                      {row.amount}
                     </td>
                   </tr>
                 ))}
