@@ -120,22 +120,26 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
                     </td>
-                    <td className={`${tdClass} whitespace-normal break-words`}>
-                      {subscription ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelect(subscription.id)}
-                          title="Pokaż płatność"
-                          className="text-left font-medium text-accent hover:underline"
-                        >
-                          {item.name}
-                        </button>
-                      ) : (
-                        <span className="font-medium">{item.name}</span>
-                      )}
-                      {item.notes ? (
-                        <p className="mt-1 whitespace-normal break-words text-xs text-ink-2">{item.notes}</p>
-                      ) : null}
+                    <td className={`${tdClass} overflow-hidden`}>
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        {subscription ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelect(subscription.id)}
+                            title="Pokaż płatność"
+                            className="shrink-0 text-left font-medium text-accent hover:underline"
+                          >
+                            {item.name}
+                          </button>
+                        ) : (
+                          <span className="shrink-0 font-medium">{item.name}</span>
+                        )}
+                        {item.notes ? (
+                          <span className="min-w-0 truncate text-xs text-ink-2" title={item.notes}>
+                            {item.notes}
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
                       {mismatch.amount && subscription ? (
