@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { ActionLogEntry } from './types.ts'
 import {
   advanceDate,
   anchorLabel,
@@ -258,28 +259,98 @@ test('payment forecast mismatch flags different day and amount', () => {
     scheduled_for: '2027-01-05',
     notes: '',
   }
-  assert.deepEqual(paymentForecastMismatch(payment, subscription), { day: false, amount: false })
+  const forecast = { amount: 50, currency: 'PLN', estimated: false }
+  assert.deepEqual(paymentForecastMismatch(payment, subscription), { day: false, amount: false, forecast })
   assert.deepEqual(paymentForecastMismatch({ ...payment, paid_on: '2027-01-04' }, subscription), {
     day: false,
     amount: false,
+    forecast,
   })
   assert.deepEqual(paymentForecastMismatch({ ...payment, paid_on: '2027-01-06' }, subscription), {
     day: true,
     amount: false,
+    forecast,
   })
   assert.deepEqual(paymentForecastMismatch({ ...payment, amount: 49.99 }, subscription), {
     day: false,
     amount: true,
+    forecast,
   })
   assert.deepEqual(
     paymentForecastMismatch({ ...payment, amount: 49.99 }, { ...subscription, estimated: true }),
-    { day: false, amount: false },
+    { day: false, amount: false, forecast: { ...forecast, estimated: true } },
   )
   assert.deepEqual(
     paymentForecastMismatch({ ...payment, currency: 'EUR' }, { ...subscription, estimated: true }),
-    { day: false, amount: true },
+    { day: false, amount: true, forecast: { ...forecast, estimated: true } },
   )
-  assert.deepEqual(paymentForecastMismatch(payment, undefined), { day: false, amount: false })
+  assert.deepEqual(paymentForecastMismatch(payment, undefined), { day: false, amount: false, forecast: null })
+})
+
+test('payment forecast mismatch uses the price effective on the payment date', () => {
+  const subscription = {
+    id: 's1',
+    user: 'u1',
+    name: 'Spotify',
+    amount: 26.99,
+    currency: 'PLN',
+    cycle_days: 30,
+    anchor: '',
+    next_payment: '2027-01-10',
+    end_date: '',
+    status: 'active' as const,
+    type: 'subscription' as const,
+    notes: '',
+    lead_days: -1,
+    estimated: false,
+  }
+  const log = (id: string, effectiveOn: string, before: number, after: number): ActionLogEntry => ({
+    id,
+    user: 'u1',
+    entity: 'payment',
+    entity_id: 's1',
+    action: 'update',
+    before: { ...subscription, amount: before },
+    after: { ...subscription, amount: after },
+    effective_on: effectiveOn,
+    created: `${effectiveOn} 00:00:00.000Z`,
+  })
+  const logs = [
+    log('l1', '2025-11-10', 12, 23.99),
+    log('l2', '2026-05-10', 23.99, 26.99),
+  ]
+  const payment = {
+    id: 'p1',
+    user: 'u1',
+    subscription: 's1',
+    name: 'Spotify',
+    amount: 23.99,
+    currency: 'PLN',
+    paid_on: '2025-12-11',
+    scheduled_for: '2025-12-11',
+    notes: '',
+  }
+  assert.deepEqual(paymentForecastMismatch(payment, subscription, logs), {
+    day: false,
+    amount: false,
+    forecast: { amount: 23.99, currency: 'PLN', estimated: false },
+  })
+  assert.deepEqual(
+    paymentForecastMismatch({ ...payment, paid_on: '2025-10-11', scheduled_for: '2025-10-11', amount: 12 }, subscription, logs),
+    { day: false, amount: false, forecast: { amount: 12, currency: 'PLN', estimated: false } },
+  )
+  assert.deepEqual(
+    paymentForecastMismatch({ ...payment, paid_on: '2026-05-11', scheduled_for: '2026-05-11' }, subscription, logs),
+    { day: false, amount: true, forecast: { amount: 26.99, currency: 'PLN', estimated: false } },
+  )
+  assert.deepEqual(
+    paymentForecastMismatch(
+      { ...payment, paid_on: '2026-05-11', scheduled_for: '2026-05-11', amount: 26.99 },
+      subscription,
+      logs,
+    ),
+    { day: false, amount: false, forecast: { amount: 26.99, currency: 'PLN', estimated: false } },
+  )
 })
 
 test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {

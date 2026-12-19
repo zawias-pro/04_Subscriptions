@@ -114,7 +114,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
   const eventRows: TimelineRow[] = payments
     .filter((item) => item.subscription === subscription.id)
     .map((item) => {
-      const mismatch = paymentForecastMismatch(item, subscription)
+      const mismatch = paymentForecastMismatch(item, subscription, paymentLogs)
       const termOffset = daysUntil(item.paid_on, item.scheduled_for)
       const termLabel =
         termOffset === 0 ? 'termin=' : `termin${termOffset > 0 ? '+' : ''}${termOffset}d`
@@ -129,9 +129,10 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
         dayMismatch: mismatch.day,
         amountMismatch: mismatch.amount,
         dayMismatchTitle: mismatch.day ? `Płatność po terminie: ${formatDate(item.scheduled_for)}` : undefined,
-        amountMismatchTitle: mismatch.amount
-          ? `Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`
-          : undefined,
+        amountMismatchTitle:
+          mismatch.amount && mismatch.forecast
+            ? `Kwota inna niż prognoza: ${formatMoney(mismatch.forecast.amount, mismatch.forecast.currency)}`
+            : undefined,
       }
     })
   const changeRows: TimelineRow[] = paymentLogs.map((entry) => {

@@ -25,6 +25,7 @@ type PaymentRegisterProps = {
 const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProps) => {
   const payments = useAppStore((state) => state.payments)
   const subscriptions = useAppStore((state) => state.subscriptions)
+  const priceLogs = useAppStore((state) => state.priceLogs)
   const deletePayment = useAppStore((state) => state.deletePayment)
   const [formOpen, setFormOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -92,7 +93,7 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
             <tbody>
               {sorted.map((item) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
-                const mismatch = paymentForecastMismatch(item, subscription)
+                const mismatch = paymentForecastMismatch(item, subscription, priceLogs)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>
@@ -142,11 +143,11 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                       </div>
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
-                      {mismatch.amount && subscription ? (
+                      {mismatch.amount && mismatch.forecast ? (
                         <span
                           role="img"
                           aria-label="Kwota inna niż prognoza"
-                          title={`Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`}
+                          title={`Kwota inna niż prognoza: ${formatMoney(mismatch.forecast.amount, mismatch.forecast.currency)}`}
                           className="mr-1 text-xs leading-none"
                         >
                           ❗

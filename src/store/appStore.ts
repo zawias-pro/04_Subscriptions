@@ -49,6 +49,7 @@ type AppState = {
   payments: Payment[]
   apiTokens: ApiToken[]
   actionLog: ActionLogEntry[]
+  priceLogs: ActionLogEntry[]
   dataLoaded: boolean
   error: string | null
   initialize: () => Promise<void>
@@ -90,6 +91,7 @@ const createAppStore = (client: PocketBase) => {
     payments: [],
     apiTokens: [],
     actionLog: [],
+    priceLogs: [],
     dataLoaded: false,
     error: null,
 
@@ -142,6 +144,7 @@ const createAppStore = (client: PocketBase) => {
         payments: [],
         apiTokens: [],
         actionLog: [],
+        priceLogs: [],
         dataLoaded: false,
         error: null,
       })
@@ -153,10 +156,16 @@ const createAppStore = (client: PocketBase) => {
       if (!current) throw new Error('Brak zalogowanego użytkownika.')
       const user = await normalizeBaseCurrency(client, current)
       if (generation !== loadGeneration) return
-      const [subscriptionRecords, rateRecords, paymentRecords] = await Promise.all([
+      const [subscriptionRecords, rateRecords, paymentRecords, priceLogRecords] = await Promise.all([
         client.collection('subscriptions').getFullList<SubscriptionRecord>({ sort: 'name' }),
         client.collection('currency_rates').getFullList<RateRecord>({ sort: 'code' }),
         client.collection('payments').getFullList<PaymentRecord>({ sort: '-paid_on' }),
+        client
+          .collection('action_log')
+          .getFullList<ActionLogRecord>({
+            filter: 'entity = "payment"',
+            sort: '+created',
+          }),
       ])
       if (generation !== loadGeneration) return
       set({
@@ -164,6 +173,7 @@ const createAppStore = (client: PocketBase) => {
         subscriptions: subscriptionRecords.map(toSubscription),
         rates: rateRecords.map(toCurrencyRate),
         payments: paymentRecords.map(toPayment),
+        priceLogs: priceLogRecords.map(toActionLog),
         dataLoaded: true,
         error: null,
       })
@@ -275,6 +285,7 @@ const createAppStore = (client: PocketBase) => {
     updateActionLogEffectiveOn: async (id, effectiveOn) => {
       await updateActionLogEffectiveOnOperation(client, id, effectiveOn)
       await get().loadActionLog()
+      await get().loadData()
     },
 
     revertAction: async (id) => {

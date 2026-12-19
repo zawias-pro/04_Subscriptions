@@ -12,6 +12,7 @@ type PastPaymentsProps = {
 const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => {
   const payments = useAppStore((state) => state.payments)
   const subscriptions = useAppStore((state) => state.subscriptions)
+  const priceLogs = useAppStore((state) => state.priceLogs)
   const today = todayIsoDate()
   const cutoff = subtractDays(today, 30)
   const recent = payments
@@ -43,7 +44,7 @@ const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => 
             <tbody>
               {recent.map((item: Payment) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
-                const mismatch = paymentForecastMismatch(item, subscription)
+                const mismatch = paymentForecastMismatch(item, subscription, priceLogs)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>
@@ -86,11 +87,11 @@ const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => 
                       )}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
-                      {mismatch.amount && subscription ? (
+                      {mismatch.amount && mismatch.forecast ? (
                         <span
                           role="img"
                           aria-label="Kwota inna niż prognoza"
-                          title={`Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`}
+                          title={`Kwota inna niż prognoza: ${formatMoney(mismatch.forecast.amount, mismatch.forecast.currency)}`}
                           className="mr-1 text-xs leading-none"
                         >
                           ❗

@@ -1,4 +1,4 @@
-import type { Payment, Subscription } from './types.ts'
+import type { ActionLogEntry, Currency, Payment, Subscription } from './types.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -324,21 +324,72 @@ export const cycleLabel = (cycleDays: number, anchor: string): string => {
   return cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
 }
 
+export type ForecastPrice = {
+  amount: number
+  currency: Currency
+  estimated: boolean
+}
+
 export type PaymentForecastMismatch = {
   day: boolean
   amount: boolean
+  forecast: ForecastPrice | null
+}
+
+const forecastPrice = (item: Subscription): ForecastPrice => ({
+  amount: item.amount,
+  currency: item.currency,
+  estimated: item.estimated,
+})
+
+const actionLogEffectiveDate = (entry: ActionLogEntry): string =>
+  entry.effective_on || entry.created.slice(0, 10)
+
+const isPriceChange = (entry: ActionLogEntry): boolean => {
+  if (entry.entity !== 'payment' || entry.action !== 'update' || !entry.before || !entry.after) return false
+  const before = entry.before as Subscription
+  const after = entry.after as Subscription
+  return (
+    before.amount !== after.amount ||
+    before.currency !== after.currency ||
+    before.estimated !== after.estimated
+  )
+}
+
+export const subscriptionForecastAt = (
+  subscription: Subscription,
+  logs: ActionLogEntry[],
+  date: string,
+): ForecastPrice => {
+  const changes = logs
+    .filter((entry) => entry.entity_id === subscription.id && isPriceChange(entry))
+    .sort(
+      (left, right) =>
+        actionLogEffectiveDate(left).localeCompare(actionLogEffectiveDate(right)) ||
+        left.created.localeCompare(right.created),
+    )
+  if (changes.length === 0) return forecastPrice(subscription)
+  let price = forecastPrice(changes[0].before as Subscription)
+  for (const change of changes) {
+    if (actionLogEffectiveDate(change) > date) break
+    price = forecastPrice(change.after as Subscription)
+  }
+  if (actionLogEffectiveDate(changes[changes.length - 1]) <= date) return forecastPrice(subscription)
+  return price
 }
 
 export const paymentForecastMismatch = (
   payment: Payment,
   subscription: Subscription | undefined,
+  logs: ActionLogEntry[] = [],
 ): PaymentForecastMismatch => {
-  if (!subscription) return { day: false, amount: false }
+  if (!subscription) return { day: false, amount: false, forecast: null }
   const day = payment.paid_on > payment.scheduled_for
+  const forecast = subscriptionForecastAt(subscription, logs, payment.paid_on)
   const amount =
-    payment.currency !== subscription.currency ||
-    (!subscription.estimated && Math.abs(payment.amount - subscription.amount) > 0.005)
-  return { day, amount }
+    payment.currency !== forecast.currency ||
+    (!forecast.estimated && Math.abs(payment.amount - forecast.amount) > 0.005)
+  return { day, amount, forecast }
 }
 
 export const sortUpcoming = (subscriptions: Subscription[]): Subscription[] =>
