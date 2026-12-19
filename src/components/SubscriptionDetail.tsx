@@ -119,7 +119,14 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     }
   })
   const forecast = subscription.next_payment
-    ? simulateOccurrences(subscription.next_payment, subscription.cycle_days, subscription.anchor, 0, 5)
+    ? simulateOccurrences(
+        subscription.next_payment,
+        subscription.cycle_days,
+        subscription.anchor,
+        0,
+        5,
+        subscription.end_date,
+      )
     : []
   const forecastRows: TimelineRow[] = forecast.map((item) => ({
     key: `forecast-${item.offset}`,
@@ -147,9 +154,10 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     try {
       const result = await markPaid(subscription.id)
       const skipped = result.skipped > 0 ? ` Pominięto ${result.skipped} zaległych terminów.` : ''
-      setActionMessage(
-        `Zapisano zdarzenie płatności.${skipped} Następna: ${formatDate(result.nextPayment)}.`,
-      )
+      const next = result.nextPayment
+        ? ` Następna: ${formatDate(result.nextPayment)}.`
+        : ' Brak kolejnej płatności.'
+      setActionMessage(`Zapisano zdarzenie płatności.${skipped}${next}`)
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {
@@ -229,7 +237,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
           </div>
           <div>
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Kotwica daty</dt>
-            <dd className="mt-0.5 text-ink">{anchorLabel(subscription.anchor) || 'Data + cykl'}</dd>
+            <dd className="mt-0.5 text-ink">{anchorLabel(subscription.anchor) || 'Brak kotwicy'}</dd>
           </div>
           <div>
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Następna płatność</dt>
@@ -244,6 +252,12 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
               ) : (
                 'brak daty'
               )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Data zakończenia</dt>
+            <dd className="mt-0.5 tabular-nums text-ink">
+              {subscription.end_date ? formatDate(subscription.end_date) : '—'}
             </dd>
           </div>
           <div>

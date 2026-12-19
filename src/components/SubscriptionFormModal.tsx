@@ -9,6 +9,7 @@ import { errorMessage } from '../lib/records.ts'
 import { needsPastDueDecision, skipPastDue, type PastDuePolicy } from '../domain/operations.ts'
 import {
   anchorLabel,
+  cycleLabel,
   effectiveCycleDays,
   formatAnchor,
   isDateAlignedWithAnchor,
@@ -27,7 +28,12 @@ import {
   type SubscriptionInput,
 } from '../domain/types.ts'
 
-const ANCHOR_KINDS = ['cycle', 'plusDays', 'dayOfMonth', 'quarterEnd'] as const
+const ANCHOR_KINDS = ['cycle', 'month', 'quarter', 'year'] as const
+const OFFSET_LIMITS = {
+  month: { min: -1, max: 30 },
+  quarter: { min: -1, max: 91 },
+  year: { min: -1, max: 365 },
+} as const
 
 const subscriptionFormSchema = z
   .object({
@@ -43,9 +49,12 @@ const subscriptionFormSchema = z
     anchorValue: z
       .number({ error: 'Podaj liczbę' })
       .int('Podaj liczbę całkowitą')
-      .min(1, 'Minimum 1')
-      .max(3660, 'Maksymalnie 3660'),
+      .min(-1, 'Minimum -1')
+      .max(365, 'Maksymalnie 365'),
     next_payment: z
+      .string()
+      .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę'),
+    end_date: z
       .string()
       .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę'),
     status: z.enum(STATUSES),
@@ -55,12 +64,26 @@ const subscriptionFormSchema = z
     notes: z.string().max(2000, 'Maksymalnie 2000 znaków'),
   })
   .superRefine((values, ctx) => {
-    const dayValid = values.anchorKind !== 'dayOfMonth' || values.anchorValue <= 31
-    if (!dayValid) {
-      ctx.addIssue({ code: 'custom', path: ['anchorValue'], message: 'Dzień miesiąca musi być od 1 do 31.' })
-      return
+    if (values.anchorKind !== 'cycle') {
+      const limit = OFFSET_LIMITS[values.anchorKind]
+      if (!Number.isInteger(values.anchorValue)) return
+      if (values.anchorValue < limit.min || values.anchorValue > limit.max) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['anchorValue'],
+          message: `Offset musi być od ${limit.min} do ${limit.max}.`,
+        })
+        return
+      }
     }
-    if (values.next_payment === '' || !Number.isInteger(values.anchorValue) || values.anchorValue < 1) return
+    if (values.end_date !== '' && values.next_payment !== '' && values.end_date < values.next_payment) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['end_date'],
+        message: 'Data zakończenia nie może być wcześniejsza niż następna płatność.',
+      })
+    }
+    if (values.next_payment === '') return
     const anchor = formatAnchor(toAnchorSpec(values.anchorKind, values.anchorValue))
     if (!isDateAlignedWithAnchor(values.next_payment, anchor)) {
       ctx.addIssue({
@@ -74,16 +97,20 @@ const subscriptionFormSchema = z
 type FormValues = z.infer<typeof subscriptionFormSchema>
 
 const toAnchorSpec = (kind: FormValues['anchorKind'], value: number): AnchorSpec => {
-  if (kind === 'plusDays') return { kind: 'plusDays', days: value }
-  if (kind === 'dayOfMonth') return { kind: 'dayOfMonth', day: value }
-  if (kind === 'quarterEnd') return { kind: 'quarterEnd' }
+  if (kind === 'month') return { kind: 'month', offset: value }
+  if (kind === 'quarter') return { kind: 'quarter', offset: value }
+  if (kind === 'year') return { kind: 'year', offset: value }
   return { kind: 'cycle' }
 }
 
 const anchorValueFromSpec = (spec: AnchorSpec): number => {
-  if (spec.kind === 'plusDays') return spec.days
-  if (spec.kind === 'dayOfMonth') return spec.day
-  return 1
+  if (spec.kind === 'month' || spec.kind === 'quarter' || spec.kind === 'year') return spec.offset
+  return 0
+}
+
+const formAnchorKind = (spec: AnchorSpec): FormValues['anchorKind'] => {
+  if (spec.kind === 'month' || spec.kind === 'quarter' || spec.kind === 'year') return spec.kind
+  return 'cycle'
 }
 
 type SubscriptionFormModalProps = {
@@ -109,8 +136,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
     ]),
   )
 
-  const initialAnchor: AnchorSpec = subscription ? parseAnchor(subscription.anchor) : { kind: 'cycle' }
-  const initialAnchorValue = anchorValueFromSpec(initialAnchor)
+  const initialSpec: AnchorSpec = subscription ? parseAnchor(subscription.anchor) : { kind: 'cycle' }
+  const initialAnchorKind = formAnchorKind(initialSpec)
+  const initialAnchorValue = anchorValueFromSpec(initialSpec)
+  const initialCycleDays = initialSpec.kind === 'plusDays' ? initialSpec.days : (subscription?.cycle_days ?? 30)
 
   const {
     register,
@@ -124,10 +153,11 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           name: subscription.name,
           amount: subscription.amount,
           currency: subscription.currency,
-          cycle_days: subscription.cycle_days,
-          anchorKind: initialAnchor.kind,
+          cycle_days: initialCycleDays,
+          anchorKind: initialAnchorKind,
           anchorValue: initialAnchorValue,
           next_payment: subscription.next_payment,
+          end_date: subscription.end_date,
           status: subscription.status,
           type: subscription.type,
           lead_days: subscription.lead_days,
@@ -139,9 +169,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           amount: 0,
           currency: baseCurrency,
           cycle_days: 30,
-          anchorKind: initialAnchor.kind,
+          anchorKind: initialAnchorKind,
           anchorValue: initialAnchorValue,
           next_payment: '',
+          end_date: '',
           status: 'active',
           type: 'subscription',
           lead_days: 7,
@@ -151,6 +182,16 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   })
 
   const anchorKind = useWatch({ control, name: 'anchorKind' })
+  const anchorValue = useWatch({ control, name: 'anchorValue' })
+  let selectedAnchor = ''
+  if (anchorKind !== 'cycle' && Number.isInteger(anchorValue)) {
+    const limit = OFFSET_LIMITS[anchorKind]
+    if (anchorValue >= limit.min && anchorValue <= limit.max) {
+      selectedAnchor = formatAnchor(toAnchorSpec(anchorKind, anchorValue))
+    }
+  }
+  const selectedCycleLabel = selectedAnchor ? cycleLabel(effectiveCycleDays(1, selectedAnchor), selectedAnchor) : 'Podaj poprawny offset'
+  const selectedAnchorLabel = selectedAnchor ? anchorLabel(selectedAnchor) : ''
 
   const submitLabel = () => {
     if (isSubmitting) return 'Zapisywanie...'
@@ -232,22 +273,29 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="sub-cycle" className={labelClass}>
-              Cykl (dni)
-            </label>
-            <input
-              id="sub-cycle"
-              type="number"
-              inputMode="numeric"
-              step="1"
-              min="1"
-              className={inputClass}
-              {...register('cycle_days', { valueAsNumber: true })}
-            />
-            {errors.cycle_days ? <p className={fieldErrorClass}>{errors.cycle_days.message}</p> : null}
-            {anchorKind !== 'cycle' ? (
-              <p className="mt-1 text-xs text-ink-2">Dla wybranej kotwicy efektywny cykl wynika z kotwicy.</p>
-            ) : null}
+            {anchorKind === 'cycle' ? (
+              <>
+                <label htmlFor="sub-cycle" className={labelClass}>
+                  Cykl (dni)
+                </label>
+                <input
+                  id="sub-cycle"
+                  type="number"
+                  inputMode="numeric"
+                  step="1"
+                  min="1"
+                  className={inputClass}
+                  {...register('cycle_days', { valueAsNumber: true })}
+                />
+                {errors.cycle_days ? <p className={fieldErrorClass}>{errors.cycle_days.message}</p> : null}
+              </>
+            ) : (
+              <>
+                <p className={labelClass}>Cykl</p>
+                <p className="pt-2 text-sm text-ink">{selectedCycleLabel}</p>
+                <p className="mt-1 text-xs text-ink-2">Wynika z wybranej kotwicy.</p>
+              </>
+            )}
           </div>
           <div>
             <label htmlFor="sub-next" className={labelClass}>
@@ -264,30 +312,47 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
               Kotwica daty
             </label>
             <select id="sub-anchor-kind" className={inputClass} {...register('anchorKind')}>
-              <option value="cycle">Data + cykl</option>
-              <option value="plusDays">+ stała liczba dni</option>
-              <option value="dayOfMonth">Dzień miesiąca</option>
-              <option value="quarterEnd">Koniec kwartału</option>
+              <option value="cycle">Brak kotwicy (co N dni)</option>
+              <option value="month">Pierwszy dzień miesiąca + offset</option>
+              <option value="quarter">Pierwszy dzień kwartału + offset</option>
+              <option value="year">Pierwszy dzień roku + offset</option>
             </select>
+            {anchorKind !== 'cycle' && selectedAnchorLabel ? (
+              <p className="mt-1 text-xs text-ink-2">{selectedAnchorLabel}</p>
+            ) : null}
           </div>
-          {anchorKind === 'plusDays' || anchorKind === 'dayOfMonth' ? (
+          {anchorKind !== 'cycle' ? (
             <div>
               <label htmlFor="sub-anchor-value" className={labelClass}>
-                {anchorKind === 'plusDays' ? 'Liczba dni' : 'Dzień miesiąca (1-31)'}
+                Offset (dni)
               </label>
               <input
                 id="sub-anchor-value"
                 type="number"
                 inputMode="numeric"
                 step="1"
-                min="1"
-                max={anchorKind === 'plusDays' ? 3660 : 31}
+                min={OFFSET_LIMITS[anchorKind].min}
+                max={OFFSET_LIMITS[anchorKind].max}
                 className={inputClass}
                 {...register('anchorValue', { valueAsNumber: true })}
               />
+              <p className="mt-1 text-xs text-ink-2">
+                0 = pierwszy dzień okresu, a -1 = ostatni dzień poprzedniego okresu.
+              </p>
               {errors.anchorValue ? <p className={fieldErrorClass}>{errors.anchorValue.message}</p> : null}
             </div>
           ) : null}
+        </div>
+
+        <div>
+          <label htmlFor="sub-end-date" className={labelClass}>
+            Data zakończenia (opcjonalnie)
+          </label>
+          <input id="sub-end-date" type="date" className={inputClass} {...register('end_date')} />
+          <p className="mt-1 text-xs text-ink-2">
+            Termin równy dacie zakończenia jeszcze obowiązuje; następny po niej już nie.
+          </p>
+          {errors.end_date ? <p className={fieldErrorClass}>{errors.end_date.message}</p> : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -390,7 +455,9 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
                 }
                 disabled={saving}
               >
-                Przenieś na {formatDate(pendingPastDue.nextPayment)} bez zaległych
+                {pendingPastDue.nextPayment
+                  ? `Przenieś na ${formatDate(pendingPastDue.nextPayment)} bez zaległych`
+                  : 'Zakończ po ostatnim terminie bez zaległych'}
               </button>
             </div>
           </div>

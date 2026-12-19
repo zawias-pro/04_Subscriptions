@@ -34,6 +34,7 @@ const subscriptionRecord = (overrides: Partial<SubscriptionRecord> = {}): Subscr
     cycle_days: 30,
     anchor: '',
     next_payment: `${todayIsoDate()} 00:00:00.000Z`,
+    end_date: '',
     status: 'active',
     type: 'subscription',
     notes: '',
@@ -223,6 +224,32 @@ test('markPaid creates the payment and moves the next date in one batch', async 
     action: 'update',
     id: 'sub1',
     data: { next_payment: `${expectedNext} 00:00:00.000Z` },
+  })
+})
+
+test('markPaid clears the next date when the next term would pass end_date', async () => {
+  const today = todayIsoDate()
+  const fake = makeFake({
+    user,
+    subscriptions: [
+      subscriptionRecord({
+        type: 'invoice',
+        next_payment: `${today} 00:00:00.000Z`,
+        end_date: `${today} 00:00:00.000Z`,
+      }),
+    ],
+  })
+  const store = createAppStore(fake.client)
+  await store.getState().loadData()
+
+  const result = await store.getState().markPaid('sub1')
+
+  assert.deepEqual(result, { nextPayment: '', skipped: 0 })
+  assert.deepEqual(fake.batchCalls[1], {
+    collection: 'subscriptions',
+    action: 'update',
+    id: 'sub1',
+    data: { next_payment: '' },
   })
 })
 

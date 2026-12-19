@@ -234,10 +234,12 @@ test('remote MCP authenticates with a personal token and exposes account actions
       currency: 'PLN',
       cycle_days: 30,
       next_payment: futureSecond,
+      end_date: shiftDays(warsawToday, 100),
       type: 'invoice',
     })
     assert.equal(createdInvoice.isError, false, createdInvoice.text)
     assert.equal(createdInvoice.data.subscription.anchor, '')
+    assert.equal(createdInvoice.data.subscription.end_date, shiftDays(warsawToday, 100))
     assert.equal(createdInvoice.data.subscription.status, 'active')
     assert.equal(createdInvoice.data.subscription.lead_days, 7)
     const invoiceId = createdInvoice.data.subscription.id

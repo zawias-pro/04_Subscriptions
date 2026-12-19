@@ -67,7 +67,13 @@ export const needsPastDueDecision = (
 }
 
 export const skipPastDue = (input: SubscriptionInput, today: string = todayIsoDateInWarsaw()): SubscriptionInput => {
-  const { nextPayment } = nextPaymentAfterPaid(input.next_payment, input.cycle_days, input.anchor, today)
+  const { nextPayment } = nextPaymentAfterPaid(
+    input.next_payment,
+    input.cycle_days,
+    input.anchor,
+    today,
+    input.end_date,
+  )
   return { ...input, next_payment: nextPayment }
 }
 
@@ -101,6 +107,13 @@ export const normalizeSubscriptionInput = (input: SubscriptionInput): Subscripti
   if (!isValidIsoDate(input.next_payment) && input.next_payment !== '') {
     throw new Error(`Niepoprawna data: „${input.next_payment}”.`)
   }
+  const endDate = (input.end_date ?? '').trim()
+  if (endDate !== '' && !isValidIsoDate(endDate)) {
+    throw new Error(`Niepoprawna data zakończenia: „${input.end_date}”.`)
+  }
+  if (endDate !== '' && input.next_payment !== '' && endDate < input.next_payment) {
+    throw new Error('Data zakończenia nie może być wcześniejsza niż następna płatność.')
+  }
   if (input.next_payment !== '' && !isDateAlignedWithAnchor(input.next_payment, anchor)) {
     throw new Error(`Data musi być zgodna z kotwicą: ${anchorLabel(anchor)}.`)
   }
@@ -120,6 +133,7 @@ export const normalizeSubscriptionInput = (input: SubscriptionInput): Subscripti
     name: input.name.trim(),
     anchor,
     cycle_days: cycleDays,
+    end_date: endDate,
     notes: input.notes.trim(),
   }
 }
@@ -131,6 +145,7 @@ const subscriptionPayload = (input: SubscriptionInput) => ({
   cycle_days: input.cycle_days,
   anchor: input.anchor,
   next_payment: isoDateToPb(input.next_payment),
+  end_date: isoDateToPb(input.end_date),
   status: input.status,
   type: input.type,
   notes: input.notes,
@@ -223,7 +238,13 @@ export const markPaidOperation = async (
   }
   if (!item.next_payment) throw new Error('Płatność nie ma daty następnej płatności.')
   if (!isValidIsoDate(paidOn)) throw new Error('Podaj poprawną datę opłacenia.')
-  const { nextPayment, skipped } = nextPaymentAfterPaid(item.next_payment, item.cycle_days, item.anchor, paidOn)
+  const { nextPayment, skipped } = nextPaymentAfterPaid(
+    item.next_payment,
+    item.cycle_days,
+    item.anchor,
+    paidOn,
+    item.end_date,
+  )
   const batch = client.createBatch()
   batch.collection('payments').create({
     user: user.id,
@@ -288,6 +309,7 @@ const paymentSnapshotSchema = z.object({
   cycle_days: z.number().int().min(1),
   anchor: z.string(),
   next_payment: z.string(),
+  end_date: z.string().default(''),
   status: z.enum(STATUSES),
   type: z.enum(SUBSCRIPTION_TYPES),
   notes: z.string(),
@@ -396,6 +418,7 @@ export const revertActionOperation = async (
       'cycle_days',
       'anchor',
       'next_payment',
+      'end_date',
       'status',
       'type',
       'notes',

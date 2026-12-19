@@ -16,6 +16,7 @@ const subscription: SubscriptionInput = {
   cycle_days: 365,
   anchor: 'dzień 5',
   next_payment: '2026-12-05',
+  end_date: '',
   status: 'active',
   type: 'subscription',
   notes: ' notatka ',
@@ -44,6 +45,23 @@ test('subscription validation rejects invalid anchors, dates and amounts', () =>
   assert.throws(() => normalizeSubscriptionInput({ ...subscription, amount: 0 }), /co najmniej 0,01/)
   assert.throws(() => normalizeSubscriptionInput({ ...subscription, currency: 'pln' }), /kod waluty/)
   assert.throws(() => normalizeSubscriptionInput({ ...subscription, next_payment: '2026-02-30' }), /Niepoprawna data/)
+  assert.throws(() => normalizeSubscriptionInput({ ...subscription, end_date: '2026-02-30' }), /data zakończenia/)
+  assert.throws(
+    () => normalizeSubscriptionInput({ ...subscription, end_date: '2026-12-04' }),
+    /nie może być wcześniejsza/,
+  )
+})
+
+test('subscription validation accepts calendar anchors and end_date on the last term', () => {
+  const normalized = normalizeSubscriptionInput({
+    ...subscription,
+    anchor: 'miesiąc 4',
+    next_payment: '2026-12-05',
+    end_date: '2027-12-05',
+  })
+  assert.equal(normalized.anchor, 'miesiąc 4')
+  assert.equal(normalized.cycle_days, 30)
+  assert.equal(normalized.end_date, '2027-12-05')
 })
 
 test('past due guard only asks when an active automatic subscription becomes overdue', () => {
@@ -76,6 +94,14 @@ test('skip policy moves an overdue next payment to the first future occurrence',
     next_payment: '2026-11-05',
   })
   assert.equal(skipPastDue(anchored, '2026-12-18').next_payment, '2027-01-05')
+  const ended = normalizeSubscriptionInput({
+    ...subscription,
+    anchor: '',
+    cycle_days: 30,
+    next_payment: '2026-11-20',
+    end_date: '2026-12-10',
+  })
+  assert.equal(skipPastDue(ended, '2026-12-18').next_payment, '')
 })
 
 test('payment validation trims the name and rejects invalid dates', () => {

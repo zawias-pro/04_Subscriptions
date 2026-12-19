@@ -40,54 +40,47 @@ const addYearsClamped = (date: Date, years: number): Date => {
   return new Date(Date.UTC(year, month - 1, Math.min(date.getUTCDate(), daysInMonth(year, month))))
 }
 
-const nextDayOfMonth = (date: Date, day: number): Date => {
-  let year = date.getUTCFullYear()
-  let month = date.getUTCMonth() + 1
-  const candidate = new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))))
-  if (candidate.getTime() <= date.getTime()) {
-    month += 1
-    if (month > 12) {
-      year += 1
-      month = 1
-    }
-    return new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))))
+type CalendarKind = 'month' | 'quarter' | 'year'
+
+const periodStart = (date: Date, kind: CalendarKind): Date => {
+  const year = date.getUTCFullYear()
+  const month = date.getUTCMonth()
+  if (kind === 'month') return new Date(Date.UTC(year, month, 1))
+  if (kind === 'quarter') return new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1))
+  return new Date(Date.UTC(year, 0, 1))
+}
+
+const addPeriods = (start: Date, kind: CalendarKind, amount: number): Date => {
+  if (kind === 'month') return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + amount, 1))
+  if (kind === 'quarter') return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + amount * 3, 1))
+  return new Date(Date.UTC(start.getUTCFullYear() + amount, 0, 1))
+}
+
+const occurrenceForPeriod = (start: Date, kind: CalendarKind, offset: number): Date => {
+  if (offset < 0) return addDays(start, offset)
+  const raw = addDays(start, offset)
+  const end = addDays(addPeriods(start, kind, 1), -1)
+  return raw.getTime() > end.getTime() ? end : raw
+}
+
+const nextPeriodOccurrence = (date: Date, kind: CalendarKind, offset: number): Date => {
+  let cursor = periodStart(date, kind)
+  for (let index = 0; index < 1000; index += 1) {
+    const occurrence = occurrenceForPeriod(cursor, kind, offset)
+    if (occurrence.getTime() > date.getTime()) return occurrence
+    cursor = addPeriods(cursor, kind, 1)
   }
-  return candidate
+  throw new Error('Nie można wyznaczyć kolejnej daty kotwicy.')
 }
 
-const nextQuarterEnd = (date: Date): Date => {
-  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
-  const month = quarter * 3
-  const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0))
-  if (candidate.getTime() > date.getTime()) return candidate
-  if (quarter === 4) return new Date(Date.UTC(date.getUTCFullYear() + 1, 3, 0))
-  return new Date(Date.UTC(date.getUTCFullYear(), (quarter + 1) * 3, 0))
-}
-
-const previousDayOfMonth = (date: Date, day: number): Date => {
-  let year = date.getUTCFullYear()
-  let month = date.getUTCMonth() + 1
-  const make = (y: number, m: number): Date =>
-    new Date(Date.UTC(y, m - 1, Math.min(day, daysInMonth(y, m))))
-  let candidate = make(year, month)
-  if (candidate.getTime() >= date.getTime()) {
-    month -= 1
-    if (month < 1) {
-      year -= 1
-      month = 12
-    }
-    candidate = make(year, month)
+const previousPeriodOccurrence = (date: Date, kind: CalendarKind, offset: number): Date => {
+  let cursor = periodStart(date, kind)
+  for (let index = 0; index < 1000; index += 1) {
+    const occurrence = occurrenceForPeriod(cursor, kind, offset)
+    if (occurrence.getTime() < date.getTime()) return occurrence
+    cursor = addPeriods(cursor, kind, -1)
   }
-  return candidate
-}
-
-const previousQuarterEnd = (date: Date): Date => {
-  const quarter = Math.floor(date.getUTCMonth() / 3) + 1
-  const month = quarter * 3
-  const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0))
-  if (candidate.getTime() < date.getTime()) return candidate
-  if (quarter === 1) return new Date(Date.UTC(date.getUTCFullYear() - 1, 12, 0))
-  return new Date(Date.UTC(date.getUTCFullYear(), (quarter - 1) * 3, 0))
+  throw new Error('Nie można wyznaczyć poprzedniej daty kotwicy.')
 }
 
 const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
@@ -95,8 +88,15 @@ const normalizeAnchor = (anchor: string): string => anchor.trim().toLowerCase()
 export type AnchorSpec =
   | { kind: 'cycle' }
   | { kind: 'plusDays'; days: number }
-  | { kind: 'dayOfMonth'; day: number }
-  | { kind: 'quarterEnd' }
+  | { kind: 'month'; offset: number }
+  | { kind: 'quarter'; offset: number }
+  | { kind: 'year'; offset: number }
+
+const offsetLimit: Record<CalendarKind, { min: number; max: number }> = {
+  month: { min: -1, max: 30 },
+  quarter: { min: -1, max: 91 },
+  year: { min: -1, max: 365 },
+}
 
 export const parseAnchor = (anchor: string): AnchorSpec => {
   const value = normalizeAnchor(anchor)
@@ -111,25 +111,55 @@ export const parseAnchor = (anchor: string): AnchorSpec => {
   if (dayMatch) {
     const day = Number(dayMatch[1])
     if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(`Niepoprawna kotwica daty: „${anchor}”.`)
-    return { kind: 'dayOfMonth', day }
+    return { kind: 'month', offset: day - 1 }
   }
-  if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: 'quarterEnd' }
+  if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: 'quarter', offset: -1 }
+  const periodMatch = value.match(/^(miesiąc|miesiac|kwartał|kwartal|rok)\s+([+-]?\d+)$/)
+  if (periodMatch) {
+    const name = periodMatch[1]
+    let kind: CalendarKind = 'quarter'
+    if (name === 'rok') kind = 'year'
+    else if (name === 'miesiąc' || name === 'miesiac') kind = 'month'
+    const offset = Number(periodMatch[2])
+    const limit = offsetLimit[kind]
+    if (!Number.isInteger(offset) || offset < limit.min || offset > limit.max) {
+      throw new Error(`Niepoprawna kotwica daty: „${anchor}”.`)
+    }
+    return { kind, offset }
+  }
   throw new Error(`Nieznana kotwica daty: „${anchor}”.`)
 }
 
 export const formatAnchor = (spec: AnchorSpec): string => {
   if (spec.kind === 'cycle') return ''
   if (spec.kind === 'plusDays') return `+${spec.days} dni`
-  if (spec.kind === 'dayOfMonth') return `dzień ${spec.day}`
-  return 'koniec kwartału'
+  let kindLabel = 'rok'
+  if (spec.kind === 'month') kindLabel = 'miesiąc'
+  else if (spec.kind === 'quarter') kindLabel = 'kwartał'
+  return `${kindLabel} ${spec.offset}`
+}
+
+const periodLabel = (kind: CalendarKind, offset: number): string => {
+  if (kind === 'month') {
+    if (offset === -1) return 'koniec miesiąca'
+    if (offset === 0) return 'pierwszy dzień miesiąca'
+    return `dzień ${offset + 1} miesiąca`
+  }
+  if (kind === 'quarter') {
+    if (offset === -1) return 'koniec kwartału'
+    if (offset === 0) return 'pierwszy dzień kwartału'
+    return `${offset} dni od początku kwartału`
+  }
+  if (offset === -1) return 'koniec roku'
+  if (offset === 0) return 'pierwszy dzień roku'
+  return `${offset} dni od początku roku`
 }
 
 export const anchorLabel = (anchor: string): string => {
   const spec = parseAnchor(anchor)
   if (spec.kind === 'cycle') return ''
   if (spec.kind === 'plusDays') return `+${spec.days} dni`
-  if (spec.kind === 'dayOfMonth') return `dzień ${spec.day} miesiąca`
-  return 'koniec kwartału'
+  return periodLabel(spec.kind, spec.offset)
 }
 
 export const isValidAnchor = (anchor: string): boolean => {
@@ -147,8 +177,9 @@ export const effectiveCycleDays = (cycleDays: number, anchor: string): number =>
   }
   const spec = parseAnchor(anchor)
   if (spec.kind === 'plusDays') return spec.days
-  if (spec.kind === 'dayOfMonth') return 30
-  if (spec.kind === 'quarterEnd') return 90
+  if (spec.kind === 'month') return 30
+  if (spec.kind === 'quarter') return 90
+  if (spec.kind === 'year') return 365
   return cycleDays
 }
 
@@ -156,16 +187,11 @@ export const isDateAlignedWithAnchor = (isoDate: string, anchor: string): boolea
   if (!isValidIsoDate(isoDate)) return false
   const date = parseIsoDate(isoDate)
   const spec = parseAnchor(anchor)
-  if (spec.kind === 'dayOfMonth') {
-    const year = date.getUTCFullYear()
-    const month = date.getUTCMonth() + 1
-    return date.getUTCDate() === Math.min(spec.day, daysInMonth(year, month))
-  }
-  if (spec.kind === 'quarterEnd') {
-    const month = date.getUTCMonth() + 1
-    return month % 3 === 0 && date.getUTCDate() === daysInMonth(date.getUTCFullYear(), month)
-  }
-  return true
+  if (spec.kind === 'cycle' || spec.kind === 'plusDays') return true
+  const start = periodStart(date, spec.kind)
+  if (occurrenceForPeriod(start, spec.kind, spec.offset).getTime() === date.getTime()) return true
+  const nextStart = addPeriods(start, spec.kind, 1)
+  return occurrenceForPeriod(nextStart, spec.kind, spec.offset).getTime() === date.getTime()
 }
 
 export const advanceDate = (isoDate: string, cycleDays: number, anchor: string): string => {
@@ -175,8 +201,9 @@ export const advanceDate = (isoDate: string, cycleDays: number, anchor: string):
   const date = parseIsoDate(isoDate)
   const spec = parseAnchor(anchor)
   if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, spec.days))
-  if (spec.kind === 'dayOfMonth') return formatIsoDate(nextDayOfMonth(date, spec.day))
-  if (spec.kind === 'quarterEnd') return formatIsoDate(nextQuarterEnd(date))
+  if (spec.kind === 'month' || spec.kind === 'quarter' || spec.kind === 'year') {
+    return formatIsoDate(nextPeriodOccurrence(date, spec.kind, spec.offset))
+  }
   if (cycleDays === 365) return formatIsoDate(addYearsClamped(date, 1))
   return formatIsoDate(addDays(date, cycleDays))
 }
@@ -188,8 +215,9 @@ export const previousDate = (isoDate: string, cycleDays: number, anchor: string)
   const date = parseIsoDate(isoDate)
   const spec = parseAnchor(anchor)
   if (spec.kind === 'plusDays') return formatIsoDate(addDays(date, -spec.days))
-  if (spec.kind === 'dayOfMonth') return formatIsoDate(previousDayOfMonth(date, spec.day))
-  if (spec.kind === 'quarterEnd') return formatIsoDate(previousQuarterEnd(date))
+  if (spec.kind === 'month' || spec.kind === 'quarter' || spec.kind === 'year') {
+    return formatIsoDate(previousPeriodOccurrence(date, spec.kind, spec.offset))
+  }
   if (cycleDays === 365) return formatIsoDate(addYearsClamped(date, -1))
   return formatIsoDate(addDays(date, -cycleDays))
 }
@@ -199,16 +227,19 @@ export const nextPaymentAfterPaid = (
   cycleDays: number,
   anchor: string,
   todayIso: string,
+  endDate = '',
 ): { nextPayment: string; skipped: number } => {
   parseIsoDate(todayIso)
+  if (endDate !== '') parseIsoDate(endDate)
   let nextPayment = advanceDate(isoDate, cycleDays, anchor)
   let skipped = 0
-  while (daysUntil(nextPayment, todayIso) <= 0) {
+  for (;;) {
+    if (endDate !== '' && nextPayment > endDate) return { nextPayment: '', skipped }
+    if (daysUntil(nextPayment, todayIso) > 0) return { nextPayment, skipped }
     nextPayment = advanceDate(nextPayment, cycleDays, anchor)
     skipped += 1
     if (skipped > 10000) throw new Error('Nie można wyznaczyć kolejnego terminu płatności.')
   }
-  return { nextPayment, skipped }
 }
 
 export type PaymentOccurrence = {
@@ -222,7 +253,9 @@ export const simulateOccurrences = (
   anchor: string,
   back = 2,
   forward = 6,
+  endDate = '',
 ): PaymentOccurrence[] => {
+  if (endDate !== '') parseIsoDate(endDate)
   const before: PaymentOccurrence[] = []
   let cursor = isoDate
   for (let index = 1; index <= back; index++) {
@@ -233,6 +266,7 @@ export const simulateOccurrences = (
   cursor = isoDate
   for (let index = 1; index <= forward; index++) {
     cursor = advanceDate(cursor, cycleDays, anchor)
+    if (endDate !== '' && cursor > endDate) break
     after.push({ offset: index, date: cursor })
   }
   return [...before, { offset: 0, date: isoDate }, ...after]
@@ -272,8 +306,9 @@ export const relativePaymentLabel = (days: number): string => {
 export const cycleLabel = (cycleDays: number, anchor: string): string => {
   const spec = parseAnchor(anchor)
   if (spec.kind === 'plusDays') return `co ${spec.days} dni`
-  if (spec.kind === 'dayOfMonth') return 'co miesiąc'
-  if (spec.kind === 'quarterEnd') return 'co kwartał'
+  if (spec.kind === 'month') return 'co miesiąc'
+  if (spec.kind === 'quarter') return 'co kwartał'
+  if (spec.kind === 'year') return 'co rok'
   return cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
 }
 

@@ -26,6 +26,7 @@ export type SubscriptionRecord = RecordModel & {
   cycle_days: number
   anchor: string
   next_payment: string
+  end_date?: string
   status: Status
   type: SubscriptionType
   notes: string
@@ -82,6 +83,7 @@ export const toSubscription = (record: SubscriptionRecord): Subscription => ({
   cycle_days: record.cycle_days,
   anchor: record.anchor ?? '',
   next_payment: pbDateToIso(record.next_payment),
+  end_date: pbDateToIso(record.end_date),
   status: record.status,
   type: record.type,
   notes: record.notes ?? '',

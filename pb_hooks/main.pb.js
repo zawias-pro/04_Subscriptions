@@ -50,6 +50,7 @@ onRecordAfterCreateSuccess((e) => {
       cycle_days: record.getInt("cycle_days"),
       anchor: record.getString("anchor"),
       next_payment: record.getString("next_payment").slice(0, 10),
+      end_date: record.getString("end_date").slice(0, 10),
       status: record.getString("status"),
       type: record.getString("type"),
       notes: record.getString("notes"),
@@ -110,6 +111,7 @@ onRecordAfterUpdateSuccess((e) => {
       cycle_days: original.getInt("cycle_days"),
       anchor: original.getString("anchor"),
       next_payment: original.getString("next_payment").slice(0, 10),
+      end_date: original.getString("end_date").slice(0, 10),
       status: original.getString("status"),
       type: original.getString("type"),
       notes: original.getString("notes"),
@@ -125,6 +127,7 @@ onRecordAfterUpdateSuccess((e) => {
       cycle_days: record.getInt("cycle_days"),
       anchor: record.getString("anchor"),
       next_payment: record.getString("next_payment").slice(0, 10),
+      end_date: record.getString("end_date").slice(0, 10),
       status: record.getString("status"),
       type: record.getString("type"),
       notes: record.getString("notes"),
@@ -188,6 +191,7 @@ onRecordAfterDeleteSuccess((e) => {
       cycle_days: record.getInt("cycle_days"),
       anchor: record.getString("anchor"),
       next_payment: record.getString("next_payment").slice(0, 10),
+      end_date: record.getString("end_date").slice(0, 10),
       status: record.getString("status"),
       type: record.getString("type"),
       notes: record.getString("notes"),
@@ -390,6 +394,33 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
     const month = date.getUTCMonth() + 1;
     return new Date(Date.UTC(year, month - 1, Math.min(date.getUTCDate(), daysInMonth(year, month))));
   };
+  const periodStart = (date, kind) => {
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth();
+    if (kind === "month") return new Date(Date.UTC(year, month, 1));
+    if (kind === "quarter") return new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1));
+    return new Date(Date.UTC(year, 0, 1));
+  };
+  const addPeriods = (start, kind, amount) => {
+    if (kind === "month") return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + amount, 1));
+    if (kind === "quarter") return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + amount * 3, 1));
+    return new Date(Date.UTC(start.getUTCFullYear() + amount, 0, 1));
+  };
+  const occurrenceForPeriod = (start, kind, offset) => {
+    if (offset < 0) return addDays(start, offset);
+    const raw = addDays(start, offset);
+    const end = addDays(addPeriods(start, kind, 1), -1);
+    return raw.getTime() > end.getTime() ? end : raw;
+  };
+  const nextPeriodOccurrence = (date, kind, offset) => {
+    let cursor = periodStart(date, kind);
+    for (let index = 0; index < 1000; index += 1) {
+      const occurrence = occurrenceForPeriod(cursor, kind, offset);
+      if (occurrence.getTime() > date.getTime()) return occurrence;
+      cursor = addPeriods(cursor, kind, 1);
+    }
+    throw new Error("Nie można wyznaczyć kolejnej daty kotwicy");
+  };
   const parseAnchor = (anchor) => {
     const value = anchor.trim().toLowerCase();
     if (value === "") return { kind: "cycle" };
@@ -403,32 +434,25 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
     if (match) {
       const day = Number(match[1]);
       if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(`Niepoprawna kotwica daty: ${anchor}`);
-      return { kind: "dayOfMonth", day };
+      return { kind: "month", offset: day - 1 };
     }
-    if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: "quarterEnd" };
-    throw new Error(`Nieznana kotwica daty: ${anchor}`);
-  };
-  const nextDayOfMonth = (date, day) => {
-    let year = date.getUTCFullYear();
-    let month = date.getUTCMonth() + 1;
-    const candidate = new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))));
-    if (candidate.getTime() <= date.getTime()) {
-      month += 1;
-      if (month > 12) {
-        year += 1;
-        month = 1;
+    if (/^koniec kwarta(łu|lu)$/.test(value)) return { kind: "quarter", offset: -1 };
+    const periodMatch = /^(miesiąc|miesiac|kwartał|kwartal|rok)\s+([+-]?\d+)$/.exec(value);
+    if (periodMatch) {
+      const name = periodMatch[1];
+      let kind = "quarter";
+      if (name === "rok") kind = "year";
+      else if (name === "miesiąc" || name === "miesiac") kind = "month";
+      const offset = Number(periodMatch[2]);
+      let max = 365;
+      if (kind === "month") max = 30;
+      else if (kind === "quarter") max = 91;
+      if (!Number.isInteger(offset) || offset < -1 || offset > max) {
+        throw new Error(`Niepoprawna kotwica daty: ${anchor}`);
       }
-      return new Date(Date.UTC(year, month - 1, Math.min(day, daysInMonth(year, month))));
+      return { kind, offset };
     }
-    return candidate;
-  };
-  const nextQuarterEnd = (date) => {
-    const quarter = Math.floor(date.getUTCMonth() / 3) + 1;
-    const month = quarter * 3;
-    const candidate = new Date(Date.UTC(date.getUTCFullYear(), month, 0));
-    if (candidate.getTime() > date.getTime()) return candidate;
-    if (quarter === 4) return new Date(Date.UTC(date.getUTCFullYear() + 1, 3, 0));
-    return new Date(Date.UTC(date.getUTCFullYear(), (quarter + 1) * 3, 0));
+    throw new Error(`Nieznana kotwica daty: ${anchor}`);
   };
   const advanceDate = (isoDate, cycleDays, anchor) => {
     if (!Number.isInteger(cycleDays) || cycleDays <= 0) {
@@ -437,20 +461,24 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
     const date = parseIso(isoDate);
     const spec = parseAnchor(anchor);
     if (spec.kind === "plusDays") return formatIso(addDays(date, spec.days));
-    if (spec.kind === "dayOfMonth") return formatIso(nextDayOfMonth(date, spec.day));
-    if (spec.kind === "quarterEnd") return formatIso(nextQuarterEnd(date));
+    if (spec.kind === "month" || spec.kind === "quarter" || spec.kind === "year") {
+      return formatIso(nextPeriodOccurrence(date, spec.kind, spec.offset));
+    }
     if (cycleDays === 365) return formatIso(addYearsClamped(date, 1));
     return formatIso(addDays(date, cycleDays));
   };
-  const duePaymentOccurrences = (isoDate, cycleDays, anchor, todayIso) => {
+  const duePaymentOccurrences = (isoDate, cycleDays, anchor, todayIso, endDate) => {
     parseIso(todayIso);
     parseIso(isoDate);
+    if (endDate) parseIso(endDate);
     let cursor = isoDate;
     const occurrences = [];
     while (cursor <= todayIso) {
+      if (endDate && cursor > endDate) return { occurrences, nextPayment: "" };
       occurrences.push(cursor);
       cursor = advanceDate(cursor, cycleDays, anchor);
       if (occurrences.length > 1000) throw new Error("Nie można wyznaczyć kolejnych terminów płatności");
+      if (endDate && cursor > endDate) return { occurrences, nextPayment: "" };
     }
     return { occurrences, nextPayment: cursor };
   };
@@ -488,6 +516,7 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
           current.getInt("cycle_days"),
           current.getString("anchor"),
           today,
+          current.getString("end_date").slice(0, 10),
         );
         const paymentCollection = txApp.findCollectionByNameOrId("payments");
         for (const scheduledFor of occurrences) {
@@ -515,7 +544,7 @@ cronAdd("auto_pay_subscriptions", "*/5 * * * *", () => {
           payment.set("scheduled_for", scheduledTerm);
           txApp.save(payment);
         }
-        current.set("next_payment", `${nextPayment} 00:00:00.000Z`);
+        current.set("next_payment", nextPayment ? `${nextPayment} 00:00:00.000Z` : "");
         txApp.save(current);
       });
     } catch (error) {

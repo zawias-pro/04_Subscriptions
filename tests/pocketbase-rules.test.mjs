@@ -189,6 +189,8 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     for (const [label, overrides] of [
       ['invalid anchor text', { name: 'Bad 1', anchor: 'co miesiąc' }],
       ['out-of-range day anchor', { name: 'Bad 2', anchor: 'dzień 32' }],
+      ['out-of-range month anchor', { name: 'Bad 5', anchor: 'miesiąc 31' }],
+      ['out-of-range year anchor', { name: 'Bad 6', anchor: 'rok 366' }],
       ['non-integer cycle', { name: 'Bad 3', cycle_days: 1.5 }],
       ['missing currency', { name: 'Bad 4', currency: '' }],
     ]) {
@@ -199,6 +201,24 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       )
       assert.equal(result.status, 400, `${label}: ${JSON.stringify(result.body)}`)
     }
+
+    const fifthNextMonth = new Date(`${warsawToday}T00:00:00.000Z`);
+    fifthNextMonth.setUTCMonth(fifthNextMonth.getUTCMonth() + 1, 5);
+    const monthAnchorSub = await api(
+      '/api/collections/subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Month anchor',
+          anchor: 'miesiąc 4',
+          next_payment: `${fifthNextMonth.toISOString().slice(0, 10)} 00:00:00.000Z`,
+          end_date: `${shiftDays(fifthNextMonth.toISOString().slice(0, 10), 180)} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    );
+    assert.equal(monthAnchorSub.status, 200, JSON.stringify(monthAnchorSub.body));
 
     const listB = await api('/api/collections/subscriptions/records', {}, tokenB)
     assert.equal(listB.status, 200)
@@ -414,6 +434,22 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     )
     assert.equal(overdueSub.status, 200, JSON.stringify(overdueSub.body))
 
+    const endedSub = await api(
+      '/api/collections/subscriptions/records?past_due=generate',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...subPayload,
+          name: 'Cron ended',
+          type: 'subscription',
+          next_payment: `${warsawToday} 00:00:00.000Z`,
+          end_date: `${warsawToday} 00:00:00.000Z`,
+        }),
+      },
+      tokenA,
+    )
+    assert.equal(endedSub.status, 200, JSON.stringify(endedSub.body))
+
     const collisionSub = await api(
       '/api/collections/subscriptions/records',
       {
@@ -482,6 +518,11 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       .map((item) => item.scheduled_for.slice(0, 10))
       .sort()
     assert.deepEqual(overduePayments, [-75, -45, -15].map((days) => shiftDays(warsawToday, days)))
+    const endedAfter = await api(`/api/collections/subscriptions/records/${endedSub.body.id}`, {}, tokenA)
+    assert.equal(endedAfter.body.next_payment, '')
+    const endedPayments = paymentsList.body.items.filter((item) => item.subscription === endedSub.body.id)
+    assert.equal(endedPayments.length, 1)
+    assert.equal(endedPayments[0].scheduled_for.slice(0, 10), warsawToday)
 
     const payLogs = await api(
       `/api/collections/action_log/records?perPage=50&sort=created&filter=${encodeURIComponent(`entity = "payment_event" && entity_id = "${pay1.body.id}"`)}`,

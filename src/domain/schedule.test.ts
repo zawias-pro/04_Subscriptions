@@ -24,9 +24,23 @@ test('empty anchor adds the cycle length', () => {
   assert.equal(advanceDate('2026-03-15', 365, ''), '2027-03-15')
 })
 
-test('+N days anchor moves by exact days', () => {
+test('+N days legacy anchor is still read as a fixed day interval', () => {
   assert.equal(advanceDate('2026-01-31', 30, '+30 dni'), '2026-03-02')
   assert.equal(advanceDate('2026-12-20', 14, '+14 dni'), '2027-01-03')
+  assert.deepEqual(parseAnchor('+14 dni'), { kind: 'plusDays', days: 14 })
+})
+
+test('calendar anchors start from the period start and clamp to short periods', () => {
+  assert.equal(advanceDate('2026-01-20', 30, 'miesiąc 4'), '2026-02-05')
+  assert.equal(advanceDate('2026-01-31', 30, 'miesiąc 30'), '2026-02-28')
+  assert.equal(advanceDate('2028-01-31', 30, 'miesiąc 30'), '2028-02-29')
+  assert.equal(advanceDate('2026-01-31', 30, 'miesiąc -1'), '2026-02-28')
+  assert.equal(advanceDate('2026-02-28', 30, 'miesiąc -1'), '2026-03-31')
+  assert.equal(advanceDate('2026-10-15', 90, 'kwartał -1'), '2026-12-31')
+  assert.equal(advanceDate('2026-12-31', 90, 'kwartał -1'), '2027-03-31')
+  assert.equal(advanceDate('2026-12-15', 365, 'rok 0'), '2027-01-01')
+  assert.equal(advanceDate('2026-12-15', 365, 'rok -1'), '2026-12-31')
+  assert.equal(advanceDate('2026-12-31', 365, 'rok -1'), '2027-12-31')
 })
 
 test('day-of-month anchor moves to the next matching day and clamps short months', () => {
@@ -74,16 +88,24 @@ test('relative payment labels describe days and overdue dates', () => {
 
 test('structured anchors round-trip through the stored format and have UI labels', () => {
   assert.deepEqual(parseAnchor(''), { kind: 'cycle' })
+  assert.deepEqual(parseAnchor('miesiąc 4'), { kind: 'month', offset: 4 })
+  assert.deepEqual(parseAnchor('kwartał -1'), { kind: 'quarter', offset: -1 })
+  assert.deepEqual(parseAnchor('rok 14'), { kind: 'year', offset: 14 })
+  assert.deepEqual(parseAnchor('dzień 5'), { kind: 'month', offset: 4 })
+  assert.deepEqual(parseAnchor('koniec kwartału'), { kind: 'quarter', offset: -1 })
   assert.deepEqual(parseAnchor('+14 dni'), { kind: 'plusDays', days: 14 })
-  assert.deepEqual(parseAnchor('dzień 5'), { kind: 'dayOfMonth', day: 5 })
-  assert.deepEqual(parseAnchor('koniec kwartału'), { kind: 'quarterEnd' })
   assert.equal(formatAnchor({ kind: 'cycle' }), '')
+  assert.equal(formatAnchor({ kind: 'month', offset: 4 }), 'miesiąc 4')
+  assert.equal(formatAnchor({ kind: 'quarter', offset: -1 }), 'kwartał -1')
+  assert.equal(formatAnchor({ kind: 'year', offset: 14 }), 'rok 14')
   assert.equal(formatAnchor({ kind: 'plusDays', days: 14 }), '+14 dni')
-  assert.equal(formatAnchor({ kind: 'dayOfMonth', day: 5 }), 'dzień 5')
-  assert.equal(formatAnchor({ kind: 'quarterEnd' }), 'koniec kwartału')
   assert.equal(anchorLabel('dzień 5'), 'dzień 5 miesiąca')
+  assert.equal(anchorLabel('miesiąc -1'), 'koniec miesiąca')
+  assert.equal(anchorLabel('kwartał 0'), 'pierwszy dzień kwartału')
+  assert.equal(anchorLabel('kwartał -1'), 'koniec kwartału')
+  assert.equal(anchorLabel('rok 14'), '14 dni od początku roku')
+  assert.equal(anchorLabel('rok -1'), 'koniec roku')
   assert.equal(anchorLabel('+14 dni'), '+14 dni')
-  assert.equal(anchorLabel('koniec kwartału'), 'koniec kwartału')
 })
 
 test('previous date is the inverse of the anchor rules', () => {
@@ -157,12 +179,35 @@ test('date alignment with anchor rejects dates outside the anchor grid', () => {
   assert.equal(isDateAlignedWithAnchor('2026-12-31', 'koniec kwartału'), true)
   assert.equal(isDateAlignedWithAnchor('2026-10-15', 'koniec kwartału'), false)
   assert.equal(isDateAlignedWithAnchor('2026-02-31', 'dzień 5'), false)
+  assert.equal(isDateAlignedWithAnchor('2026-02-28', 'miesiąc -1'), true)
+  assert.equal(isDateAlignedWithAnchor('2026-02-27', 'miesiąc -1'), false)
+  assert.equal(isDateAlignedWithAnchor('2027-01-15', 'rok 14'), true)
+  assert.equal(isDateAlignedWithAnchor('2027-01-14', 'rok 14'), false)
 })
 
 test('Warsaw date crosses midnight at the UTC boundary', () => {
   assert.equal(todayIsoDateInWarsaw(new Date('2026-12-16T22:59:59.000Z')), '2026-12-16')
   assert.equal(todayIsoDateInWarsaw(new Date('2026-12-16T23:00:00.000Z')), '2026-12-17')
   assert.equal(todayIsoDateInWarsaw(new Date('2026-07-15T22:30:00.000Z')), '2026-07-16')
+})
+
+test('next payment stops after end_date while the last term is still allowed', () => {
+  assert.deepEqual(nextPaymentAfterPaid('2026-12-16', 30, '', '2026-12-16', '2027-01-14'), {
+    nextPayment: '',
+    skipped: 0,
+  })
+  assert.deepEqual(nextPaymentAfterPaid('2026-12-16', 30, '', '2026-12-16', '2027-01-15'), {
+    nextPayment: '2027-01-15',
+    skipped: 0,
+  })
+  assert.deepEqual(nextPaymentAfterPaid('2025-01-15', 30, '', '2026-12-16', '2026-12-31'), {
+    nextPayment: '',
+    skipped: 23,
+  })
+  assert.deepEqual(
+    simulateOccurrences('2026-12-20', 30, '', 0, 6, '2027-02-01').map((item) => item.date),
+    ['2026-12-20', '2027-01-19'],
+  )
 })
 
 test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {

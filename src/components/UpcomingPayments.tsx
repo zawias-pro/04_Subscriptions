@@ -44,9 +44,8 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
       const result = await markPaid(item.id)
       const skipped =
         result.skipped > 0 ? ` Pominięto ${result.skipped} zaległych terminów.` : ''
-      setActionMessage(
-        `Zapisano zdarzenie płatności „${item.name}”.${skipped} Następna: ${formatDate(result.nextPayment)}.`,
-      )
+      const next = result.nextPayment ? ` Następna: ${formatDate(result.nextPayment)}.` : ' Brak kolejnej płatności.'
+      setActionMessage(`Zapisano zdarzenie płatności „${item.name}”.${skipped}${next}`)
     } catch (error) {
       setActionError(errorMessage(error))
     } finally {

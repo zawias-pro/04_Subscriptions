@@ -36,6 +36,7 @@ export type Subscription = {
   cycle_days: number
   anchor: string
   next_payment: string
+  end_date: string
   status: Status
   type: SubscriptionType
   notes: string

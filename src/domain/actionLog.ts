@@ -27,6 +27,7 @@ const ENTITY_FIELDS: Record<ActionLogEntity, FieldSpec[]> = {
     { key: 'cycle_days', label: 'Cykl (dni)' },
     { key: 'anchor', label: 'Kotwica' },
     { key: 'next_payment', label: 'Następna płatność', kind: 'date' },
+    { key: 'end_date', label: 'Data zakończenia', kind: 'date' },
     { key: 'status', label: 'Status', kind: 'status' },
     { key: 'type', label: 'Typ', kind: 'type' },
     { key: 'lead_days', label: 'Wyprzedzenie (dni)' },

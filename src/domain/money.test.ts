@@ -29,6 +29,7 @@ const subscription = (overrides: Partial<Subscription> = {}): Subscription => ({
   cycle_days: 30,
   anchor: '',
   next_payment: '2026-12-20',
+  end_date: '',
   status: 'active',
   type: 'subscription',
   notes: '',
