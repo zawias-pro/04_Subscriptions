@@ -161,7 +161,9 @@ export const describeActionLog = (entry: ActionLogEntry): ActionLogDescription =
   const onlyKey = changes.length === 1 ? changes[0].field.key : null
   const priceOnly =
     changes.length > 0 &&
-    changes.every((item) => ['amount', 'currency', 'estimated'].includes(item.field.key))
+    changes.every((item) =>
+      ['amount', 'currency', 'estimated', 'cycle_days'].includes(item.field.key),
+    )
   if (entry.entity === 'payment' && priceOnly) {
     title = `Zmiana ceny „${name}”`
   } else if (entry.entity === 'payment' && onlyKey === 'status') {

@@ -96,6 +96,21 @@ test('action log describes payment creation and changes in readable Polish', () 
     /Kwota: 100,00 zł → 120,00 USD/,
   )
   assert.match(priceChanged.details, /Waluta: PLN → USD/)
+
+  const planChanged = describeActionLog(
+    entry({
+      entity: 'payment',
+      action: 'update',
+      before: { ...payment, amount: 750, cycle_days: 365 },
+      after: { ...payment, amount: 75, cycle_days: 30 },
+    }),
+  )
+  assert.match(planChanged.title, /Zmiana ceny „Netflix”/)
+  assert.match(
+    planChanged.details.replace(/\u00a0/g, ' '),
+    /Kwota: 750,00 zł → 75,00 zł/,
+  )
+  assert.match(planChanged.details, /Cykl \(dni\): 365 → 30/)
 })
 
 test('action log describes payment events and currency rates', () => {
