@@ -83,6 +83,7 @@ const formatFieldValue = (
   if (spec.kind === 'money') {
     return formatMoney(Number(value), String(record.currency ?? ''))
   }
+  if (spec.key === 'lead_days' && value === -1) return 'domyślne'
   if (spec.kind === 'status') return STATUS_LABELS[value as keyof typeof STATUS_LABELS] ?? String(value)
   if (spec.kind === 'type') return TYPE_LABELS[value as keyof typeof TYPE_LABELS] ?? String(value)
   if (spec.kind === 'bool') return value ? 'tak' : 'nie'

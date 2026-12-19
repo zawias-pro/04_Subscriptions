@@ -3,7 +3,7 @@ import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
 import { TYPE_LABELS, isManualPaymentType, type Subscription } from '../domain/types.ts'
 import { formatMoney } from '../domain/money.ts'
-import { cycleLabel, daysUntil, relativePaymentLabel, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
+import { cycleLabel, daysUntil, effectiveLeadDays, relativePaymentLabel, sortUpcoming, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, smallButtonClass, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
 const rowTint = (days: number, leadDays: number): string => {
@@ -83,11 +83,12 @@ const UpcomingPayments = ({ onSelect }: UpcomingPaymentsProps) => {
             <tbody>
               {upcoming.map((item) => {
                 const days = daysUntil(item.next_payment, today)
+                const leadDays = effectiveLeadDays(item.lead_days, item.cycle_days, item.anchor)
                 return (
-                  <tr key={item.id} className={`${tableRowClass} ${rowTint(days, item.lead_days)}`}>
+                  <tr key={item.id} className={`${tableRowClass} ${rowTint(days, leadDays)}`}>
                     <td className={tdClass}>
                       <span className="font-medium tabular-nums">{formatDate(item.next_payment)}</span>{' '}
-                      <span className={`text-xs ${relativeClass(days, item.lead_days)}`}>{relativePaymentLabel(days)}</span>
+                      <span className={`text-xs ${relativeClass(days, leadDays)}`}>{relativePaymentLabel(days)}</span>
                     </td>
                     <td className={`${tdClass} whitespace-normal break-words`}>
                       <button

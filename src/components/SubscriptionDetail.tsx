@@ -14,6 +14,7 @@ import {
   anchorLabel,
   cycleLabel,
   daysUntil,
+  effectiveLeadDays,
   relativePaymentLabel,
   simulateOccurrences,
   todayIsoDate,
@@ -118,16 +119,17 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       amount: '—',
     }
   })
-  const forecast = subscription.next_payment
-    ? simulateOccurrences(
-        subscription.next_payment,
-        subscription.cycle_days,
-        subscription.anchor,
-        0,
-        5,
-        subscription.end_date,
-      )
-    : []
+  const forecast =
+    subscription.status === 'active' && subscription.next_payment
+      ? simulateOccurrences(
+          subscription.next_payment,
+          subscription.cycle_days,
+          subscription.anchor,
+          0,
+          5,
+          subscription.end_date,
+        )
+      : []
   const forecastRows: TimelineRow[] = forecast.map((item) => ({
     key: `forecast-${item.offset}`,
     sortKey: `${item.date}T00:00:00.000Z`,
@@ -266,7 +268,10 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
           </div>
           <div>
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Wyprzedzenie</dt>
-            <dd className="mt-0.5 tabular-nums text-ink">{subscription.lead_days} dni</dd>
+            <dd className="mt-0.5 tabular-nums text-ink">
+              {effectiveLeadDays(subscription.lead_days, subscription.cycle_days, subscription.anchor)} dni
+              {subscription.lead_days < 0 ? ' (domyślne)' : ''}
+            </dd>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">Uwagi</dt>

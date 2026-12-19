@@ -241,7 +241,7 @@ test('remote MCP authenticates with a personal token and exposes account actions
     assert.equal(createdInvoice.data.subscription.anchor, '')
     assert.equal(createdInvoice.data.subscription.end_date, shiftDays(warsawToday, 100))
     assert.equal(createdInvoice.data.subscription.status, 'active')
-    assert.equal(createdInvoice.data.subscription.lead_days, 7)
+    assert.equal(createdInvoice.data.subscription.lead_days, -1)
     const invoiceId = createdInvoice.data.subscription.id
 
     const automaticPaid = await callTool('mark_paid', { id: createdSub.data.subscription.id })

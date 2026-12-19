@@ -214,11 +214,13 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
           anchor: 'miesiąc 4',
           next_payment: `${fifthNextMonth.toISOString().slice(0, 10)} 00:00:00.000Z`,
           end_date: `${shiftDays(fifthNextMonth.toISOString().slice(0, 10), 180)} 00:00:00.000Z`,
+          lead_days: -1,
         }),
       },
       tokenA,
     );
     assert.equal(monthAnchorSub.status, 200, JSON.stringify(monthAnchorSub.body));
+    assert.equal(monthAnchorSub.body.lead_days, -1);
 
     const listB = await api('/api/collections/subscriptions/records', {}, tokenB)
     assert.equal(listB.status, 200)

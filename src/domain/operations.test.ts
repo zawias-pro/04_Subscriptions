@@ -50,6 +50,8 @@ test('subscription validation rejects invalid anchors, dates and amounts', () =>
     () => normalizeSubscriptionInput({ ...subscription, end_date: '2026-12-04' }),
     /nie może być wcześniejsza/,
   )
+  assert.throws(() => normalizeSubscriptionInput({ ...subscription, lead_days: -2 }), /Wyprzedzenie/)
+  assert.throws(() => normalizeSubscriptionInput({ ...subscription, lead_days: 3661 }), /Wyprzedzenie/)
 })
 
 test('subscription validation accepts calendar anchors and end_date on the last term', () => {
@@ -62,6 +64,10 @@ test('subscription validation accepts calendar anchors and end_date on the last 
   assert.equal(normalized.anchor, 'miesiąc 4')
   assert.equal(normalized.cycle_days, 30)
   assert.equal(normalized.end_date, '2027-12-05')
+})
+
+test('subscription validation accepts -1 as the automatic lead days value', () => {
+  assert.equal(normalizeSubscriptionInput({ ...subscription, lead_days: -1 }).lead_days, -1)
 })
 
 test('past due guard only asks when an active automatic subscription becomes overdue', () => {

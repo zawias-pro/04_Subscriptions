@@ -123,8 +123,8 @@ export const normalizeSubscriptionInput = (input: SubscriptionInput): Subscripti
   if (!(SUBSCRIPTION_TYPES as readonly string[]).includes(input.type)) {
     throw new Error('Niepoprawny typ płatności.')
   }
-  if (!Number.isInteger(input.lead_days) || input.lead_days < 0 || input.lead_days > 3660) {
-    throw new Error('Wyprzedzenie musi być liczbą całkowitą od 0 do 3660 dni.')
+  if (!Number.isInteger(input.lead_days) || input.lead_days < -1 || input.lead_days > 3660) {
+    throw new Error('Wyprzedzenie musi być liczbą całkowitą od 0 do 3660 dni albo -1 dla wartości domyślnej.')
   }
   if (typeof input.estimated !== 'boolean') throw new Error('Pole kwoty orientacyjnej musi być typu boolean.')
   if (input.notes.length > 2000) throw new Error('Uwagi mogą mieć maksymalnie 2000 znaków.')
@@ -313,7 +313,7 @@ const paymentSnapshotSchema = z.object({
   status: z.enum(STATUSES),
   type: z.enum(SUBSCRIPTION_TYPES),
   notes: z.string(),
-  lead_days: z.number().int().min(0),
+  lead_days: z.number().int().min(-1).max(3660),
   estimated: z.boolean(),
 })
 

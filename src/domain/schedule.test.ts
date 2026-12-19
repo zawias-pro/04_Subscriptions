@@ -5,7 +5,9 @@ import {
   anchorLabel,
   cycleLabel,
   daysUntil,
+  defaultLeadDays,
   effectiveCycleDays,
+  effectiveLeadDays,
   todayIsoDateInWarsaw,
   formatAnchor,
   isDateAlignedWithAnchor,
@@ -155,6 +157,23 @@ test('effective cycle days come from the anchor when it overrides the cycle', ()
   assert.equal(effectiveCycleDays(30, '+14 dni'), 14)
   assert.equal(effectiveCycleDays(30, 'dzień 5'), 30)
   assert.equal(effectiveCycleDays(30, 'koniec kwartału'), 90)
+})
+
+test('default lead days follow cycle thresholds and explicit values win', () => {
+  assert.equal(defaultLeadDays(7), 2)
+  assert.equal(defaultLeadDays(10), 2)
+  assert.equal(defaultLeadDays(11), 7)
+  assert.equal(defaultLeadDays(30), 7)
+  assert.equal(defaultLeadDays(45), 7)
+  assert.equal(defaultLeadDays(90), 14)
+  assert.equal(defaultLeadDays(200), 14)
+  assert.equal(defaultLeadDays(201), 30)
+  assert.equal(defaultLeadDays(365), 30)
+  assert.equal(effectiveLeadDays(-1, 7, ''), 2)
+  assert.equal(effectiveLeadDays(-1, 30, ''), 7)
+  assert.equal(effectiveLeadDays(-1, 30, 'rok 0'), 30)
+  assert.equal(effectiveLeadDays(0, 30, ''), 0)
+  assert.equal(effectiveLeadDays(5, 365, ''), 5)
 })
 
 test('a 365-day yearly cycle keeps the calendar date across leap years', () => {

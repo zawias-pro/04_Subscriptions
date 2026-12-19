@@ -83,7 +83,7 @@ const subscriptionRequiredShape = {
   status: z.enum(STATUSES),
   type: z.enum(SUBSCRIPTION_TYPES),
   notes: z.string().max(2000),
-  lead_days: z.number().int().min(0).max(3660),
+  lead_days: z.number().int().min(-1).max(3660),
   estimated: z.boolean(),
 }
 
@@ -95,7 +95,7 @@ const subscriptionCreateShape = {
   status: z.enum(STATUSES).default('active'),
   type: z.enum(SUBSCRIPTION_TYPES).default('subscription'),
   notes: z.string().max(2000).default(''),
-  lead_days: z.number().int().min(0).max(3660).default(7),
+  lead_days: z.number().int().min(-1).max(3660).default(-1),
   estimated: z.boolean().default(false),
 }
 
@@ -237,7 +237,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'create_subscription', {
     title: 'Create subscription',
-    description: 'Create a subscription, invoice or annual fee. Anchors are validated and cycle_days is normalized to the effective anchor cycle. end_date is optional; a payment on end_date is still due and later occurrences are not scheduled. An active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments.',
+    description: 'Create a subscription, invoice or annual fee. Anchors are validated and cycle_days is normalized to the effective anchor cycle. lead_days -1 selects the default from the cycle (2/7/14/30 days). end_date is optional; a payment on end_date is still due and later occurrences are not scheduled. An active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments.',
     inputSchema: { ...subscriptionCreateShape, ...pastDueShape },
   }, async (args: SubscriptionToolInput & { past_due?: PastDuePolicy }) => {
     const { past_due: pastDue, ...input } = args
@@ -247,7 +247,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'update_subscription', {
     title: 'Update subscription',
-    description: 'Replace all editable fields of an existing subscription. Changing type to an active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments. end_date is optional; a payment on end_date is still due and later occurrences are not scheduled.',
+    description: 'Replace all editable fields of an existing subscription. Changing type to an active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments. lead_days -1 selects the default from the cycle (2/7/14/30 days). end_date is optional; a payment on end_date is still due and later occurrences are not scheduled.',
     inputSchema: { id: z.string().min(1), ...subscriptionRequiredShape, ...pastDueShape },
   }, async (args: SubscriptionToolInput & { id: string; past_due?: PastDuePolicy }) => {
     const { id, past_due: pastDue, ...input } = args

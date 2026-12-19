@@ -10,6 +10,7 @@ import { needsPastDueDecision, skipPastDue, type PastDuePolicy } from '../domain
 import {
   anchorLabel,
   cycleLabel,
+  defaultLeadDays,
   effectiveCycleDays,
   formatAnchor,
   isDateAlignedWithAnchor,
@@ -59,7 +60,12 @@ const subscriptionFormSchema = z
       .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę'),
     status: z.enum(STATUSES),
     type: z.enum(SUBSCRIPTION_TYPES),
-    lead_days: z.number({ error: 'Podaj liczbę dni' }).int('Podaj liczbę całkowitą').min(0, 'Minimum 0').max(3660, 'Maksymalnie 3660'),
+    lead_days: z.string().refine((value) => {
+      const trimmed = value.trim()
+      if (trimmed === '') return true
+      const days = Number(trimmed)
+      return /^\d+$/.test(trimmed) && Number.isInteger(days) && days >= 0 && days <= 3660
+    }, 'Podaj liczbę całkowitą od 0 do 3660 lub zostaw puste'),
     estimated: z.boolean(),
     notes: z.string().max(2000, 'Maksymalnie 2000 znaków'),
   })
@@ -160,7 +166,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           end_date: subscription.end_date,
           status: subscription.status,
           type: subscription.type,
-          lead_days: subscription.lead_days,
+          lead_days: subscription.lead_days < 0 ? '' : String(subscription.lead_days),
           estimated: subscription.estimated,
           notes: subscription.notes,
         }
@@ -175,7 +181,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           end_date: '',
           status: 'active',
           type: 'subscription',
-          lead_days: 7,
+          lead_days: '',
           estimated: false,
           notes: '',
         },
@@ -183,6 +189,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
 
   const anchorKind = useWatch({ control, name: 'anchorKind' })
   const anchorValue = useWatch({ control, name: 'anchorValue' })
+  const cycleDaysInput = useWatch({ control, name: 'cycle_days' })
   let selectedAnchor = ''
   if (anchorKind !== 'cycle' && Number.isInteger(anchorValue)) {
     const limit = OFFSET_LIMITS[anchorKind]
@@ -192,6 +199,13 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   }
   const selectedCycleLabel = selectedAnchor ? cycleLabel(effectiveCycleDays(1, selectedAnchor), selectedAnchor) : 'Podaj poprawny offset'
   const selectedAnchorLabel = selectedAnchor ? anchorLabel(selectedAnchor) : ''
+  let effectiveCycleForLead = 30
+  if (anchorKind === 'cycle') {
+    if (Number.isInteger(cycleDaysInput) && (cycleDaysInput ?? 0) > 0) effectiveCycleForLead = cycleDaysInput ?? 30
+  } else if (selectedAnchor) {
+    effectiveCycleForLead = effectiveCycleDays(30, selectedAnchor)
+  }
+  const defaultLead = defaultLeadDays(effectiveCycleForLead)
 
   const submitLabel = () => {
     if (isSubmitting) return 'Zapisywanie...'
@@ -216,9 +230,11 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
     setPendingPastDue(null)
     const { anchorKind: kind, anchorValue, ...fields } = values
     const anchor = formatAnchor(toAnchorSpec(kind, anchorValue))
+    const leadDays = fields.lead_days.trim()
     const input: SubscriptionInput = {
       ...fields,
       cycle_days: effectiveCycleDays(fields.cycle_days, anchor),
+      lead_days: leadDays === '' ? -1 : Number(leadDays),
       name: fields.name.trim(),
       anchor,
       notes: fields.notes.trim(),
@@ -392,9 +408,14 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
             inputMode="numeric"
             step="1"
             min="0"
+            max="3660"
+            placeholder={`Domyślnie ${defaultLead}`}
             className={inputClass}
-            {...register('lead_days', { valueAsNumber: true })}
+            {...register('lead_days')}
           />
+          <p className="mt-1 text-xs text-ink-2">
+            Puste pole użyje wartości domyślnej zależnej od cyklu: 2 dni do 10 dni, 7 dni do 45 dni, 14 dni do 200 dni, 30 dni powyżej.
+          </p>
           {errors.lead_days ? <p className={fieldErrorClass}>{errors.lead_days.message}</p> : null}
         </div>
 

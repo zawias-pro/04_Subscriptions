@@ -183,6 +183,18 @@ export const effectiveCycleDays = (cycleDays: number, anchor: string): number =>
   return cycleDays
 }
 
+export const defaultLeadDays = (cycleDays: number): number => {
+  if (cycleDays <= 10) return 2
+  if (cycleDays <= 45) return 7
+  if (cycleDays <= 200) return 14
+  return 30
+}
+
+export const effectiveLeadDays = (leadDays: number, cycleDays: number, anchor: string): number => {
+  if (leadDays < 0) return defaultLeadDays(effectiveCycleDays(cycleDays, anchor))
+  return leadDays
+}
+
 export const isDateAlignedWithAnchor = (isoDate: string, anchor: string): boolean => {
   if (!isValidIsoDate(isoDate)) return false
   const date = parseIsoDate(isoDate)
