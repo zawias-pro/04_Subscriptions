@@ -15,6 +15,7 @@ import {
   cycleLabel,
   daysUntil,
   effectiveLeadDays,
+  paymentForecastMismatch,
   relativePaymentLabel,
   simulateOccurrences,
   todayIsoDate,
@@ -56,6 +57,10 @@ type TimelineRow = {
   eventId?: string
   logEntry?: ActionLogEntry
   highlight?: boolean
+  dayMismatch?: boolean
+  amountMismatch?: boolean
+  dayMismatchTitle?: string
+  amountMismatchTitle?: string
 }
 
 type SubscriptionDetailProps = {
@@ -108,15 +113,24 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       : convertToBase(subscription.amount, subscription.currency, baseCurrency, rates)
   const eventRows: TimelineRow[] = payments
     .filter((item) => item.subscription === subscription.id)
-    .map((item) => ({
-      key: `event-${item.id}`,
-      sortKey: `${item.paid_on}T00:00:00.000Z`,
-      when: formatDate(item.paid_on),
-      title: 'Zapłacono',
-      details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}${item.notes ? `; komentarz: ${item.notes}` : ''}`,
-      amount: formatMoney(item.amount, item.currency),
-      eventId: item.id,
-    }))
+    .map((item) => {
+      const mismatch = paymentForecastMismatch(item, subscription)
+      return {
+        key: `event-${item.id}`,
+        sortKey: `${item.paid_on}T00:00:00.000Z`,
+        when: formatDate(item.paid_on),
+        title: 'Zapłacono',
+        details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}${item.notes ? `; komentarz: ${item.notes}` : ''}`,
+        amount: formatMoney(item.amount, item.currency),
+        eventId: item.id,
+        dayMismatch: mismatch.day,
+        amountMismatch: mismatch.amount,
+        dayMismatchTitle: mismatch.day ? `Inny dzień niż termin: ${formatDate(item.scheduled_for)}` : undefined,
+        amountMismatchTitle: mismatch.amount
+          ? `Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`
+          : undefined,
+      }
+    })
   const changeRows: TimelineRow[] = paymentLogs.map((entry) => {
     const description = describeActionLog(entry)
     const effectiveOn = entry.effective_on
@@ -355,7 +369,19 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                     <td
                       className={`${tdClass} whitespace-nowrap tabular-nums ${row.highlight ? 'text-accent' : 'text-ink-2'}`}
                     >
-                      {row.when}
+                      <div className="inline-flex items-center gap-1">
+                        {row.dayMismatch ? (
+                          <span
+                            role="img"
+                            aria-label="Inny dzień niż termin"
+                            title={row.dayMismatchTitle}
+                            className="text-xs leading-none"
+                          >
+                            ❗
+                          </span>
+                        ) : null}
+                        {row.when}
+                      </div>
                     </td>
                     <td className="overflow-hidden px-2 py-1.5 align-middle text-ink sm:px-3">
                       <div className="truncate" title={row.title}>
@@ -368,6 +394,16 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                       </div>
                     </td>
                     <td className={`${tdClass} text-right tabular-nums ${row.highlight ? 'text-accent' : ''}`}>
+                      {row.amountMismatch ? (
+                        <span
+                          role="img"
+                          aria-label="Kwota inna niż prognoza"
+                          title={row.amountMismatchTitle}
+                          className="mr-1 text-xs leading-none"
+                        >
+                          ❗
+                        </span>
+                      ) : null}
                       {row.amount}
                     </td>
                   </tr>
