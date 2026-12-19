@@ -188,7 +188,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
           type="button"
           onClick={() => onSelectPaymentEvent(row.eventId!)}
           title="Pokaż zdarzenie płatności"
-          className="text-left font-medium text-accent hover:underline"
+          className="block max-w-full truncate text-left font-medium text-accent hover:underline"
         >
           {row.title}
         </button>
@@ -200,7 +200,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
           type="button"
           onClick={() => setSelectedLog(row.logEntry!)}
           title="Zarządzaj wpisem zmiany"
-          className="text-left font-medium text-accent hover:underline"
+          className="block max-w-full truncate text-left font-medium text-accent hover:underline"
         >
           {row.title}
         </button>
@@ -337,13 +337,13 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
           <p className="px-4 py-6 text-center text-sm text-ink-2">Brak historii i prognozy płatności.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className={tableClass}>
+            <table className={`${tableClass} min-w-[720px] table-fixed`}>
               <thead>
                 <tr>
-                  <th className={thClass}>Kiedy</th>
-                  <th className={thClass}>Zdarzenie</th>
+                  <th className={`${thClass} w-36`}>Kiedy</th>
+                  <th className={`${thClass} w-56`}>Zdarzenie</th>
                   <th className={thClass}>Szczegóły</th>
-                  <th className={`${thClass} text-right`}>Kwota</th>
+                  <th className={`${thClass} w-32 text-right`}>Kwota</th>
                 </tr>
               </thead>
               <tbody>
@@ -357,8 +357,16 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                     >
                       {row.when}
                     </td>
-                    <td className={tdClass}>{renderTimelineTitle(row)}</td>
-                    <td className={`${tdClass} whitespace-normal text-ink-2`}>{row.details}</td>
+                    <td className="overflow-hidden px-2 py-1.5 align-middle text-ink sm:px-3">
+                      <div className="truncate" title={row.title}>
+                        {renderTimelineTitle(row)}
+                      </div>
+                    </td>
+                    <td className="overflow-hidden px-2 py-1.5 align-middle text-ink-2 sm:px-3">
+                      <div className="truncate" title={row.details}>
+                        {row.details}
+                      </div>
+                    </td>
                     <td className={`${tdClass} text-right tabular-nums ${row.highlight ? 'text-accent' : ''}`}>
                       {row.amount}
                     </td>
