@@ -30,6 +30,7 @@ const payment: PaymentUpdateInput = {
   currency: 'PLN',
   paid_on: '2026-12-17',
   scheduled_for: '2026-12-31',
+  notes: ' Jednorazowy rabat ',
 }
 
 test('subscription validation trims fields and normalizes cycle to the anchor', () => {
@@ -111,9 +112,14 @@ test('skip policy moves an overdue next payment to the first future occurrence',
 })
 
 test('payment validation trims the name and rejects invalid dates', () => {
-  assert.deepEqual(normalizePaymentInput(payment), { ...payment, name: 'Faktura' })
+  assert.deepEqual(normalizePaymentInput(payment), {
+    ...payment,
+    name: 'Faktura',
+    notes: 'Jednorazowy rabat',
+  })
   assert.throws(() => normalizePaymentInput({ ...payment, paid_on: '2026-02-30' }), /datę opłacenia/)
   assert.throws(() => normalizePaymentInput({ ...payment, scheduled_for: '' }), /datę terminu/)
   assert.throws(() => normalizePaymentInput({ ...payment, scheduled_for: 'nie-data' }), /datę terminu/)
   assert.throws(() => normalizePaymentInput({ ...payment, name: '   ' }), /Nazwa zdarzenia płatności/)
+  assert.throws(() => normalizePaymentInput({ ...payment, notes: 'x'.repeat(2001) }), /Komentarz/)
 })

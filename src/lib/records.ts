@@ -48,6 +48,7 @@ export type PaymentRecord = RecordModel & {
   currency: Currency
   paid_on: string
   scheduled_for: string
+  notes?: string
 }
 
 export type ApiTokenRecord = RecordModel & {
@@ -108,6 +109,7 @@ export const toPayment = (record: PaymentRecord): Payment => ({
   currency: record.currency,
   paid_on: pbDateToIso(record.paid_on),
   scheduled_for: pbDateToIso(record.scheduled_for),
+  notes: record.notes ?? '',
 })
 
 export const toApiToken = (record: ApiTokenRecord): ApiToken => ({

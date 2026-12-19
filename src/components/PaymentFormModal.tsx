@@ -21,6 +21,7 @@ const paymentEventFormSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/, 'Wybierz walutę'),
   paid_on: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę opłacenia'),
   scheduled_for: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę terminu'),
+  notes: z.string().max(2000, 'Maksymalnie 2000 znaków'),
 })
 
 type FormValues = z.infer<typeof paymentEventFormSchema>
@@ -61,6 +62,7 @@ const PaymentFormModal = ({ onClose }: PaymentFormModalProps) => {
       currency: first?.currency ?? baseCurrency,
       paid_on: todayIsoDate(),
       scheduled_for: first?.next_payment ?? '',
+      notes: '',
     },
   })
 
@@ -90,6 +92,7 @@ const PaymentFormModal = ({ onClose }: PaymentFormModalProps) => {
         paid_on: values.paid_on,
         scheduled_for: values.scheduled_for,
         subscription: values.subscription,
+        notes: values.notes.trim(),
       })
       onClose()
     } catch (error) {
@@ -187,6 +190,20 @@ const PaymentFormModal = ({ onClose }: PaymentFormModalProps) => {
             <input id="pay-scheduled" type="date" className={inputClass} {...register('scheduled_for')} />
             {errors.scheduled_for ? <p className={fieldErrorClass}>{errors.scheduled_for.message}</p> : null}
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="pay-notes" className={labelClass}>
+            Komentarz (opcjonalnie)
+          </label>
+          <textarea
+            id="pay-notes"
+            rows={2}
+            className={inputClass}
+            placeholder="Np. jednorazowy rabat, promocja pierwszego miesiąca"
+            {...register('notes')}
+          />
+          {errors.notes ? <p className={fieldErrorClass}>{errors.notes.message}</p> : null}
         </div>
 
         {submitError ? (

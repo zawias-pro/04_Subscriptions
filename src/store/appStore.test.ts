@@ -217,6 +217,7 @@ test('markPaid creates the payment and moves the next date in one batch', async 
       currency: 'EUR',
       paid_on: `${today} 00:00:00.000Z`,
       scheduled_for: `${today} 00:00:00.000Z`,
+      notes: '',
     },
   })
   assert.deepEqual(fake.batchCalls[1], {
@@ -359,6 +360,7 @@ test('addPayment records a manual event and rejects automatic subscriptions', as
     currency: 'EUR',
     paid_on: '2026-12-16',
     scheduled_for: '2026-12-20',
+    notes: 'Pierwszy komentarz',
   })
 
   assert.equal(store.getState().payments.length, 1)
@@ -370,6 +372,7 @@ test('addPayment records a manual event and rejects automatic subscriptions', as
   assert.equal(added.currency, 'EUR')
   assert.equal(added.paid_on, '2026-12-16')
   assert.equal(added.scheduled_for, '2026-12-20')
+  assert.equal(added.notes, 'Pierwszy komentarz')
 
   await assert.rejects(
     () =>
@@ -380,6 +383,7 @@ test('addPayment records a manual event and rejects automatic subscriptions', as
         currency: 'EUR',
         paid_on: '2026-12-16',
         scheduled_for: '2026-12-16',
+        notes: '',
       }),
     /automatycznie/,
   )
@@ -392,6 +396,7 @@ test('addPayment records a manual event and rejects automatic subscriptions', as
         currency: 'EUR',
         paid_on: 'nie-data',
         scheduled_for: '',
+        notes: '',
       }),
     /datę opłacenia/,
   )
@@ -419,6 +424,7 @@ test('updatePayment edits an event and deletePayment removes it', async () => {
     currency: 'EUR',
     paid_on: '2026-12-16',
     scheduled_for: '2026-12-20',
+    notes: '',
   })
   const id = store.getState().payments[0].id
 
@@ -428,6 +434,7 @@ test('updatePayment edits an event and deletePayment removes it', async () => {
     currency: 'PLN',
     paid_on: '2026-12-17',
     scheduled_for: '2026-12-21',
+    notes: 'Korekta kwoty',
   })
 
   assert.equal(store.getState().payments.length, 1)
@@ -437,6 +444,7 @@ test('updatePayment edits an event and deletePayment removes it', async () => {
   assert.equal(updated.currency, 'PLN')
   assert.equal(updated.paid_on, '2026-12-17')
   assert.equal(updated.scheduled_for, '2026-12-21')
+  assert.equal(updated.notes, 'Korekta kwoty')
   assert.equal(updated.subscription, 'sub-manual')
 
   await store.getState().deletePayment(id)

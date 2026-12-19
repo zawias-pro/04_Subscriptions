@@ -325,9 +325,17 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       currency: 'EUR',
       paid_on: '2026-12-16 00:00:00.000Z',
       scheduled_for: '2026-12-16 00:00:00.000Z',
+      notes: 'Jednorazowy rabat',
     }
     const pay1 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
     assert.equal(pay1.status, 200)
+    assert.equal(pay1.body.notes, 'Jednorazowy rabat')
+    const payLongNotes = await api(
+      '/api/collections/payments/records',
+      { method: 'POST', body: JSON.stringify({ ...paymentPayload, name: 'Long notes', notes: 'x'.repeat(2001) }) },
+      tokenA,
+    )
+    assert.equal(payLongNotes.status, 400)
     const pay2 = await api('/api/collections/payments/records', { method: 'POST', body: JSON.stringify(paymentPayload) }, tokenA)
     assert.equal(pay2.status, 400)
     const payWithoutSubscription = await api(
@@ -359,12 +367,13 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
       `/api/collections/payments/records/${pay1.body.id}`,
       {
         method: 'PATCH',
-        body: JSON.stringify({ amount: 150, paid_on: '2026-12-17 00:00:00.000Z' }),
+        body: JSON.stringify({ amount: 150, paid_on: '2026-12-17 00:00:00.000Z', notes: 'Korekta komentarza' }),
       },
       tokenA,
     )
     assert.equal(editPaymentA.status, 200, JSON.stringify(editPaymentA.body))
     assert.equal(editPaymentA.body.amount, 150)
+    assert.equal(editPaymentA.body.notes, 'Korekta komentarza')
     const deletePaymentA = await api(
       `/api/collections/payments/records/${pay1.body.id}`,
       { method: 'DELETE' },

@@ -23,6 +23,7 @@ const paymentEventSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/, 'Wybierz walutę'),
   paid_on: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę opłacenia'),
   scheduled_for: z.string().refine((value) => isValidIsoDate(value), 'Podaj poprawną datę terminu'),
+  notes: z.string().max(2000, 'Maksymalnie 2000 znaków'),
 })
 
 type FormValues = z.infer<typeof paymentEventSchema>
@@ -65,6 +66,7 @@ const PaymentEventDetail = ({ payment, onBack, onSelectPayment }: PaymentEventDe
       currency: payment.currency,
       paid_on: payment.paid_on,
       scheduled_for: payment.scheduled_for,
+      notes: payment.notes,
     },
   })
 
@@ -78,6 +80,7 @@ const PaymentEventDetail = ({ payment, onBack, onSelectPayment }: PaymentEventDe
         currency: values.currency,
         paid_on: values.paid_on,
         scheduled_for: values.scheduled_for,
+        notes: values.notes.trim(),
       })
       setMessage('Zapisano zmiany.')
     } catch (error) {
@@ -190,6 +193,20 @@ const PaymentEventDetail = ({ payment, onBack, onSelectPayment }: PaymentEventDe
               <input id="event-scheduled" type="date" className={inputClass} {...register('scheduled_for')} />
               {errors.scheduled_for ? <p className={fieldErrorClass}>{errors.scheduled_for.message}</p> : null}
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="event-notes" className={labelClass}>
+              Komentarz (opcjonalnie)
+            </label>
+            <textarea
+              id="event-notes"
+              rows={3}
+              className={inputClass}
+              placeholder="Np. jednorazowy rabat, promocja pierwszego miesiąca"
+              {...register('notes')}
+            />
+            {errors.notes ? <p className={fieldErrorClass}>{errors.notes.message}</p> : null}
           </div>
 
           {submitError ? (

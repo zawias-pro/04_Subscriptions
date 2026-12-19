@@ -101,6 +101,7 @@ onRecordAfterCreateSuccess((e) => {
       currency: record.getString("currency"),
       paid_on: record.getString("paid_on").slice(0, 10),
       scheduled_for: record.getString("scheduled_for").slice(0, 10),
+      notes: record.getString("notes"),
     });
   }
   const logCollection = e.app.findCollectionByNameOrId("action_log");
@@ -178,6 +179,7 @@ onRecordAfterUpdateSuccess((e) => {
       currency: original.getString("currency"),
       paid_on: original.getString("paid_on").slice(0, 10),
       scheduled_for: original.getString("scheduled_for").slice(0, 10),
+      notes: original.getString("notes"),
     });
     after = JSON.stringify({
       id: record.id,
@@ -188,6 +190,7 @@ onRecordAfterUpdateSuccess((e) => {
       currency: record.getString("currency"),
       paid_on: record.getString("paid_on").slice(0, 10),
       scheduled_for: record.getString("scheduled_for").slice(0, 10),
+      notes: record.getString("notes"),
     });
   }
   const logCollection = e.app.findCollectionByNameOrId("action_log");
@@ -242,6 +245,7 @@ onRecordAfterDeleteSuccess((e) => {
       currency: record.getString("currency"),
       paid_on: record.getString("paid_on").slice(0, 10),
       scheduled_for: record.getString("scheduled_for").slice(0, 10),
+      notes: record.getString("notes"),
     });
   }
   const logCollection = e.app.findCollectionByNameOrId("action_log");

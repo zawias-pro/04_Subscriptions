@@ -268,9 +268,11 @@ test('remote MCP authenticates with a personal token and exposes account actions
       amount: 120,
       currency: 'PLN',
       paid_on: '2026-12-17',
+      notes: 'Pierwszy komentarz',
     })
     assert.equal(addedPayment.isError, false, addedPayment.text)
     assert.equal(addedPayment.data.payment.scheduled_for, manualPaid.data.nextPayment)
+    assert.equal(addedPayment.data.payment.notes, 'Pierwszy komentarz')
     const paymentId = addedPayment.data.payment.id
 
     const updatedPayment = await callTool('update_payment', {
@@ -280,9 +282,11 @@ test('remote MCP authenticates with a personal token and exposes account actions
       currency: 'PLN',
       paid_on: warsawToday,
       scheduled_for: shiftDays(warsawToday, 120),
+      notes: 'Korekta kwoty',
     })
     assert.equal(updatedPayment.isError, false, updatedPayment.text)
     assert.equal(updatedPayment.data.payment.amount, 130)
+    assert.equal(updatedPayment.data.payment.notes, 'Korekta kwoty')
 
     const payments = await callTool('list_payments')
     assert.equal(payments.isError, false, payments.text)
@@ -372,7 +376,9 @@ test('remote MCP authenticates with a personal token and exposes account actions
     assert.equal(restoredPayment.isError, false, restoredPayment.text)
     const restoredPayments = await callTool('list_payments')
     assert.equal(restoredPayments.isError, false, restoredPayments.text)
-    assert.ok(restoredPayments.data.payments.some((item) => item.id === paymentId))
+    const restored = restoredPayments.data.payments.find((item) => item.id === paymentId)
+    assert.ok(restored)
+    assert.equal(restored.notes, 'Korekta kwoty')
 
     const deletedSub = await callTool('delete_subscription', { id: createdSub.data.subscription.id })
     assert.equal(deletedSub.isError, false, deletedSub.text)

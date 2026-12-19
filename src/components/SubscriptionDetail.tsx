@@ -104,7 +104,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       sortKey: `${item.paid_on}T00:00:00.000Z`,
       when: formatDate(item.paid_on),
       title: 'Zapłacono',
-      details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}`,
+      details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}${item.notes ? `; komentarz: ${item.notes}` : ''}`,
       amount: formatMoney(item.amount, item.currency),
       eventId: item.id,
     }))

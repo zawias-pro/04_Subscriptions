@@ -60,6 +60,7 @@ export type Payment = {
   currency: Currency
   paid_on: string
   scheduled_for: string
+  notes: string
 }
 
 export type SubscriptionInput = Omit<Subscription, 'id' | 'user'>

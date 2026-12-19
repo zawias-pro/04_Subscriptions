@@ -29,6 +29,7 @@ const event: Payment = {
   currency: 'PLN',
   paid_on: '2026-12-20',
   scheduled_for: '2026-12-20',
+  notes: '',
 }
 
 const entry = (
@@ -117,6 +118,17 @@ test('action log describes payment events and currency rates', () => {
   const eventCreated = describeActionLog(entry({ entity: 'payment_event', action: 'create', after: event }))
   assert.equal(eventCreated.title, 'Dodano zdarzenie płatności „Netflix”')
   assert.match(eventCreated.details, /20\.12\.2026/)
+
+  const noteChanged = describeActionLog(
+    entry({
+      entity: 'payment_event',
+      action: 'update',
+      before: event,
+      after: { ...event, notes: 'Jednorazowy rabat' },
+    }),
+  )
+  assert.equal(noteChanged.title, 'Zmieniono komentarz zdarzenia płatności „Netflix”')
+  assert.match(noteChanged.details, /Komentarz: +→ Jednorazowy rabat/)
 
   const rateUpdated = describeActionLog(
     entry({

@@ -40,6 +40,7 @@ const ENTITY_FIELDS: Record<ActionLogEntity, FieldSpec[]> = {
     { key: 'currency', label: 'Waluta' },
     { key: 'paid_on', label: 'Opłacono', kind: 'date' },
     { key: 'scheduled_for', label: 'Termin', kind: 'date' },
+    { key: 'notes', label: 'Komentarz' },
   ],
   currency_rate: [
     { key: 'code', label: 'Waluta' },
@@ -104,7 +105,8 @@ const summaryDetails = (entity: ActionLogEntity, snapshot: ActionLogSnapshot): s
   }
   if (entity === 'payment_event') {
     const item = snapshot as Payment
-    return `${formatMoney(item.amount, item.currency)}, opłacono ${formatDateValue(item.paid_on)}, termin ${formatDateValue(item.scheduled_for)}`
+    const note = item.notes ? `; komentarz: ${item.notes}` : ''
+    return `${formatMoney(item.amount, item.currency)}, opłacono ${formatDateValue(item.paid_on)}, termin ${formatDateValue(item.scheduled_for)}${note}`
   }
   const item = snapshot as CurrencyRate
   return `Kurs: ${item.rate_to_base}`
@@ -174,6 +176,12 @@ export const describeActionLog = (entry: ActionLogEntry): ActionLogDescription =
     else if (afterStatus === 'disabled') title = `Wyłączono płatność „${name}”`
   } else if (entry.entity === 'payment' && onlyKey === 'type') {
     title = `Zmieniono typ płatności „${name}”`
+  }
+  if (entry.entity === 'payment_event' && changes.length === 1 && changes[0].field.key === 'notes') {
+    return {
+      title: `Zmieniono komentarz zdarzenia płatności „${snapshotName(entry.entity, after)}”`,
+      details: changes[0].text,
+    }
   }
   return { title, details: changes.length > 0 ? changes.map((item) => item.text).join('; ') : 'Bez zmian' }
 }

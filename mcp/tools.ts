@@ -108,6 +108,10 @@ const paymentRequiredShape = {
   scheduled_for: z.string().min(1),
 }
 
+const paymentNotesShape = {
+  notes: z.string().max(2000),
+}
+
 type SubscriptionToolInput = SubscriptionInput
 
 const pastDueShape = {
@@ -124,6 +128,7 @@ type PaymentToolInput = {
   currency: string
   paid_on: string
   scheduled_for: string
+  notes: string
 }
 
 const tool = <Args>(
@@ -300,10 +305,11 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'add_payment', {
     title: 'Add payment',
-    description: 'Add a manual payment event for an invoice, annual fee or other manual subscription type. scheduled_for defaults to the subscription next payment date when omitted.',
+    description: 'Add a manual payment event for an invoice, annual fee or other manual subscription type. scheduled_for defaults to the subscription next payment date when omitted. notes is an optional comment explaining exceptions.',
     inputSchema: {
       subscription: z.string().min(1),
       ...paymentRequiredShape,
+      notes: paymentNotesShape.notes.default(''),
       scheduled_for: z.string().default(''),
     },
   }, async (args: PaymentToolInput & { subscription: string }) => {
@@ -314,21 +320,24 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       currency: args.currency,
       paid_on: args.paid_on,
       scheduled_for: args.scheduled_for,
+      notes: args.notes,
     })
     return { payment }
   })
 
   tool(server, 'update_payment', {
     title: 'Update payment',
-    description: 'Edit one payment event without changing its subscription relation or owner.',
-    inputSchema: { id: z.string().min(1), ...paymentRequiredShape },
-  }, async (args: PaymentToolInput & { id: string }) => {
+    description: 'Edit one payment event without changing its subscription relation or owner. Omitted notes keep the existing comment.',
+    inputSchema: { id: z.string().min(1), ...paymentRequiredShape, notes: paymentNotesShape.notes.optional() },
+  }, async (args: PaymentToolInput & { id: string; notes?: string }) => {
+    const current = await context.client.collection('payments').getOne<PaymentRecord>(args.id)
     const payment = await updatePaymentOperation(context.client, args.id, {
       name: args.name,
       amount: args.amount,
       currency: args.currency,
       paid_on: args.paid_on,
       scheduled_for: args.scheduled_for,
+      notes: args.notes ?? toPayment(current).notes,
     })
     return { payment }
   })

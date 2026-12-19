@@ -227,6 +227,7 @@ const createAppStore = (client: PocketBase) => {
         currency: input.currency,
         paid_on: input.paid_on,
         scheduled_for: input.scheduled_for,
+        notes: input.notes,
       })
       await get().loadData()
     },

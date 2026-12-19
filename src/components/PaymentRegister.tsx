@@ -84,6 +84,7 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                 <th className={thClass}>Opłacono</th>
                 <th className={thClass}>Termin</th>
                 <th className={thClass}>Nazwa</th>
+                <th className={thClass}>Komentarz</th>
                 <th className={`${thClass} text-right`}>Kwota</th>
                 <th className={`${thClass} text-right`}>Akcje</th>
               </tr>
@@ -119,6 +120,9 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                       ) : (
                         <span className="font-medium">{item.name}</span>
                       )}
+                    </td>
+                    <td className={`${tdClass} min-w-48 whitespace-normal break-words text-ink-2`}>
+                      {item.notes || '—'}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
                       {formatMoney(item.amount, item.currency)}

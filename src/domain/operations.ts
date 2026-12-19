@@ -165,12 +165,17 @@ export const normalizePaymentInput = (input: PaymentUpdateInput): PaymentUpdateI
   if (!isCurrencyCode(input.currency)) throw new Error('Niepoprawny kod waluty.')
   if (!isValidIsoDate(input.paid_on)) throw new Error('Podaj poprawną datę opłacenia.')
   if (!isValidIsoDate(input.scheduled_for)) throw new Error('Podaj poprawną datę terminu.')
+  const notes = input.notes.trim()
+  if (notes.length > 2000) {
+    throw new Error('Komentarz zdarzenia płatności może mieć maksymalnie 2000 znaków.')
+  }
   return {
     name,
     amount: input.amount,
     currency: input.currency,
     paid_on: input.paid_on,
     scheduled_for: input.scheduled_for,
+    notes,
   }
 }
 
@@ -180,6 +185,7 @@ const paymentPayload = (input: PaymentUpdateInput) => ({
   currency: input.currency,
   paid_on: isoDateToPb(input.paid_on),
   scheduled_for: isoDateToPb(input.scheduled_for),
+  notes: input.notes,
 })
 
 export const normalizeBaseCurrency = async (client: PocketBase, user: AuthUser): Promise<AuthUser> => {
@@ -277,6 +283,7 @@ export const markPaidOperation = async (
     currency: item.currency,
     paid_on: isoDateToPb(paidOn),
     scheduled_for: isoDateToPb(item.next_payment),
+    notes: "",
   })
   batch.collection('subscriptions').update(item.id, { next_payment: isoDateToPb(nextPayment) })
   await batch.send()
@@ -349,6 +356,7 @@ const paymentEventSnapshotSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   paid_on: z.string().min(1),
   scheduled_for: z.string().min(1),
+  notes: z.string().max(2000).default(''),
 })
 
 const currencyRateSnapshotSchema = z.object({
@@ -467,6 +475,7 @@ export const revertActionOperation = async (
       'currency',
       'paid_on',
       'scheduled_for',
+      'notes',
     ] as const
     await revertEntity(client, user, entry, {
       collection: 'payments',
