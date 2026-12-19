@@ -1,4 +1,4 @@
-import type { Subscription } from './types.ts'
+import type { Payment, Subscription } from './types.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -322,6 +322,23 @@ export const cycleLabel = (cycleDays: number, anchor: string): string => {
   if (spec.kind === 'quarter') return 'co kwartał'
   if (spec.kind === 'year') return 'co rok'
   return cycleDays === 365 ? 'co rok' : `co ${cycleDays} dni`
+}
+
+export type PaymentForecastMismatch = {
+  day: boolean
+  amount: boolean
+}
+
+export const paymentForecastMismatch = (
+  payment: Payment,
+  subscription: Subscription | undefined,
+): PaymentForecastMismatch => {
+  if (!subscription) return { day: false, amount: false }
+  const day = payment.paid_on !== payment.scheduled_for
+  const amount =
+    payment.currency !== subscription.currency ||
+    (!subscription.estimated && Math.abs(payment.amount - subscription.amount) > 0.005)
+  return { day, amount }
 }
 
 export const sortUpcoming = (subscriptions: Subscription[]): Subscription[] =>

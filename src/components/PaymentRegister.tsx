@@ -3,6 +3,7 @@ import { useAppStore } from '../store/appStore.ts'
 import { errorMessage } from '../lib/records.ts'
 import type { Payment } from '../domain/types.ts'
 import { formatMoney } from '../domain/money.ts'
+import { paymentForecastMismatch } from '../domain/schedule.ts'
 import { PaymentFormModal } from './PaymentFormModal.tsx'
 import {
   dangerButtonClass,
@@ -78,30 +79,43 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className={`${tableClass} min-w-[620px] table-fixed`}>
+          <table className={`${tableClass} min-w-[680px] table-fixed`}>
             <thead>
               <tr>
-                <th className={`${thClass} w-24`}>Opłacono</th>
-                <th className={`${thClass} w-24`}>Termin</th>
+                <th className={`${thClass} w-28`}>Opłacono</th>
+                <th className={`${thClass} w-28`}>Termin</th>
                 <th className={thClass}>Nazwa</th>
-                <th className={`${thClass} w-32 text-right`}>Kwota</th>
+                <th className={`${thClass} w-36 text-right`}>Kwota</th>
                 <th className={`${thClass} w-40 text-right`}>Akcje</th>
               </tr>
             </thead>
             <tbody>
               {sorted.map((item) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
+                const mismatch = paymentForecastMismatch(item, subscription)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>
-                      <button
-                        type="button"
-                        onClick={() => onSelectPaymentEvent(item.id)}
-                        title="Pokaż zdarzenie płatności"
-                        className="font-medium text-accent hover:underline"
-                      >
-                        {formatDate(item.paid_on)}
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        {mismatch.day ? (
+                          <span
+                            role="img"
+                            aria-label="Inny dzień niż termin"
+                            title={`Inny dzień niż termin: ${formatDate(item.scheduled_for)}`}
+                            className="text-xs leading-none"
+                          >
+                            ❗
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => onSelectPaymentEvent(item.id)}
+                          title="Pokaż zdarzenie płatności"
+                          className="font-medium text-accent hover:underline"
+                        >
+                          {formatDate(item.paid_on)}
+                        </button>
+                      </div>
                     </td>
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
@@ -124,6 +138,16 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                       ) : null}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {mismatch.amount && subscription ? (
+                        <span
+                          role="img"
+                          aria-label="Kwota inna niż prognoza"
+                          title={`Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`}
+                          className="mr-1 text-xs leading-none"
+                        >
+                          ❗
+                        </span>
+                      ) : null}
                       {formatMoney(item.amount, item.currency)}
                     </td>
                     <td className={`${tdClass} text-right`}>

@@ -1,7 +1,7 @@
 import { useAppStore } from '../store/appStore.ts'
 import type { Payment } from '../domain/types.ts'
 import { formatMoney } from '../domain/money.ts'
-import { subtractDays, todayIsoDate } from '../domain/schedule.ts'
+import { paymentForecastMismatch, subtractDays, todayIsoDate } from '../domain/schedule.ts'
 import { formatDate, tableCardClass, tableClass, tableRowClass, tdClass, thClass } from './ui.ts'
 
 type PastPaymentsProps = {
@@ -43,17 +43,30 @@ const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => 
             <tbody>
               {recent.map((item: Payment) => {
                 const subscription = subscriptions.find((entry) => entry.id === item.subscription)
+                const mismatch = paymentForecastMismatch(item, subscription)
                 return (
                   <tr key={item.id} className={tableRowClass}>
                     <td className={`${tdClass} tabular-nums`}>
-                      <button
-                        type="button"
-                        onClick={() => onSelectPaymentEvent(item.id)}
-                        title="Pokaż zdarzenie płatności"
-                        className="font-medium text-accent hover:underline"
-                      >
-                        {formatDate(item.paid_on)}
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        {mismatch.day ? (
+                          <span
+                            role="img"
+                            aria-label="Inny dzień niż termin"
+                            title={`Inny dzień niż termin: ${formatDate(item.scheduled_for)}`}
+                            className="text-xs leading-none"
+                          >
+                            ❗
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => onSelectPaymentEvent(item.id)}
+                          title="Pokaż zdarzenie płatności"
+                          className="font-medium text-accent hover:underline"
+                        >
+                          {formatDate(item.paid_on)}
+                        </button>
+                      </div>
                     </td>
                     <td className={`${tdClass} tabular-nums text-ink-2`}>
                       {item.scheduled_for ? formatDate(item.scheduled_for) : '—'}
@@ -73,6 +86,16 @@ const PastPayments = ({ onSelect, onSelectPaymentEvent }: PastPaymentsProps) => 
                       )}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
+                      {mismatch.amount && subscription ? (
+                        <span
+                          role="img"
+                          aria-label="Kwota inna niż prognoza"
+                          title={`Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`}
+                          className="mr-1 text-xs leading-none"
+                        >
+                          ❗
+                        </span>
+                      ) : null}
                       {formatMoney(item.amount, item.currency)}
                     </td>
                   </tr>

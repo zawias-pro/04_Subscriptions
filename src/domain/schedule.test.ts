@@ -15,6 +15,7 @@ import {
   isValidIsoDate,
   nextPaymentAfterPaid,
   parseAnchor,
+  paymentForecastMismatch,
   previousDate,
   relativePaymentLabel,
   simulateOccurrences,
@@ -227,6 +228,54 @@ test('next payment stops after end_date while the last term is still allowed', (
     simulateOccurrences('2026-12-20', 30, '', 0, 6, '2027-02-01').map((item) => item.date),
     ['2026-12-20', '2027-01-19'],
   )
+})
+
+test('payment forecast mismatch flags different day and amount', () => {
+  const subscription = {
+    id: 's1',
+    user: 'u1',
+    name: 'Test',
+    amount: 50,
+    currency: 'PLN',
+    cycle_days: 30,
+    anchor: '',
+    next_payment: '2027-01-05',
+    end_date: '',
+    status: 'active' as const,
+    type: 'subscription' as const,
+    notes: '',
+    lead_days: -1,
+    estimated: false,
+  }
+  const payment = {
+    id: 'p1',
+    user: 'u1',
+    subscription: 's1',
+    name: 'Test',
+    amount: 50,
+    currency: 'PLN',
+    paid_on: '2027-01-05',
+    scheduled_for: '2027-01-05',
+    notes: '',
+  }
+  assert.deepEqual(paymentForecastMismatch(payment, subscription), { day: false, amount: false })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, paid_on: '2027-01-04' }, subscription), {
+    day: true,
+    amount: false,
+  })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, amount: 49.99 }, subscription), {
+    day: false,
+    amount: true,
+  })
+  assert.deepEqual(
+    paymentForecastMismatch({ ...payment, amount: 49.99 }, { ...subscription, estimated: true }),
+    { day: false, amount: false },
+  )
+  assert.deepEqual(
+    paymentForecastMismatch({ ...payment, currency: 'EUR' }, { ...subscription, estimated: true }),
+    { day: false, amount: true },
+  )
+  assert.deepEqual(paymentForecastMismatch(payment, undefined), { day: false, amount: false })
 })
 
 test('marking a payment paid moves overdue schedules past today and reports skipped periods', () => {
