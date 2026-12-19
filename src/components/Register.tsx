@@ -9,9 +9,12 @@ import {
   type Status,
   type Subscription,
 } from '../domain/types.ts'
-import { formatMoney } from '../domain/money.ts'
+import { formatMoney, totalPaidInBase } from '../domain/money.ts'
 import { cycleLabel } from '../domain/schedule.ts'
 import {
+  DEFAULT_REGISTER_SORT,
+  parseRegisterSort,
+  REGISTER_SORT_STORAGE_KEY,
   sortRegister,
   type RegisterSort,
   type RegisterSortKey,
@@ -85,24 +88,39 @@ type RegisterProps = {
 
 const Register = ({ onSelect }: RegisterProps) => {
   const subscriptions = useAppStore((state) => state.subscriptions)
+  const payments = useAppStore((state) => state.payments)
   const rates = useAppStore((state) => state.rates)
   const baseCurrency = useAppStore((state) => state.authUser?.base_currency ?? DEFAULT_BASE_CURRENCY)
   const deleteSubscription = useAppStore((state) => state.deleteSubscription)
   const [filter, setFilter] = useState<StatusFilter>('all')
-  const [sort, setSort] = useState<RegisterSort>({ key: 'name', direction: 'asc' })
+  const [sort, setSort] = useState<RegisterSort>(() => {
+    try {
+      return parseRegisterSort(window.localStorage.getItem(REGISTER_SORT_STORAGE_KEY))
+    } catch {
+      return DEFAULT_REGISTER_SORT
+    }
+  })
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Subscription | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const filtered = subscriptions.filter((item) => filter === 'all' || item.status === filter)
-  const rows = sortRegister(filtered, sort, baseCurrency, rates)
+  const rows = sortRegister(filtered, sort, baseCurrency, rates, payments)
+  const totals = new Map(
+    subscriptions.map((item) => [item.id, totalPaidInBase(payments, item.id, baseCurrency, rates)]),
+  )
   const toggleSort = (key: RegisterSortKey) => {
-    setSort((current) =>
-      current.key === key
-        ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
-        : { key, direction: 'asc' },
-    )
+    const next: RegisterSort =
+      sort.key === key
+        ? { key, direction: sort.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: 'asc' }
+    setSort(next)
+    try {
+      window.localStorage.setItem(REGISTER_SORT_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // storage unavailable: sort still works for this session
+    }
   }
 
   const openNew = () => {
@@ -187,6 +205,16 @@ const Register = ({ onSelect }: RegisterProps) => {
                   title="Sortuj po kwocie w walucie bazowej"
                 />
                 <SortHeader
+                  label="Suma"
+                  sortKey="total"
+                  activeKey={sort.key}
+                  direction={sort.direction}
+                  onSort={toggleSort}
+                  align="right"
+                  className="text-right"
+                  title="Sortuj po sumie wszystkich wpłat w walucie bazowej"
+                />
+                <SortHeader
                   label="Cykl"
                   sortKey="cycle"
                   activeKey={sort.key}
@@ -237,6 +265,9 @@ const Register = ({ onSelect }: RegisterProps) => {
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
                       {item.estimated ? 'ok. ' : ''}
                       {formatMoney(item.amount, item.currency)}
+                    </td>
+                    <td className={`${tdClass} text-right tabular-nums text-ink-2`}>
+                      {totals.get(item.id) === null ? '—' : formatMoney(totals.get(item.id) ?? 0, baseCurrency)}
                     </td>
                     <td className={`${tdClass} hidden text-ink-2 md:table-cell`}>
                       {cycleLabel(item.cycle_days, item.anchor)}

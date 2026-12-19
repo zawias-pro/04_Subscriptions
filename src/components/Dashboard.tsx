@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useAppStore } from '../store/appStore.ts'
+import { DEFAULT_NAV_STATE, parseNavState, sameNavState, type AppNavState, type Tab } from '../domain/navigation.ts'
 import { SummaryCards } from './SummaryCards.tsx'
 import { UpcomingPayments } from './UpcomingPayments.tsx'
 import { PastPayments } from './PastPayments.tsx'
@@ -11,8 +12,6 @@ import { ApiTokensPanel } from './ApiTokensPanel.tsx'
 import { SubscriptionDetail } from './SubscriptionDetail.tsx'
 import { PaymentEventDetail } from './PaymentEventDetail.tsx'
 import { ThemeToggle } from './ThemeToggle.tsx'
-
-type Tab = 'upcoming' | 'past' | 'payments' | 'register' | 'action_log' | 'rates' | 'api'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'upcoming', label: 'Nadchodzące' },
@@ -33,30 +32,47 @@ const Dashboard = () => {
   const clearError = useAppStore((state) => state.clearError)
   const retryLoad = useAppStore((state) => state.retryLoad)
   const logout = useAppStore((state) => state.logout)
-  const [tab, setTab] = useState<Tab>('upcoming')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
+  const [nav, setNav] = useState<AppNavState>(() => parseNavState(window.history.state))
   const [menuOpen, setMenuOpen] = useState(false)
+  const { tab, selectedId, selectedPaymentId } = nav
   const selected = selectedId ? subscriptions.find((item) => item.id === selectedId) ?? null : null
   const selectedPayment = selectedPaymentId
     ? payments.find((item) => item.id === selectedPaymentId) ?? null
     : null
   const inDetail = Boolean(selected || selectedPayment)
-  const selectTab = (nextTab: Tab) => {
-    setSelectedId(null)
-    setSelectedPaymentId(null)
-    setTab(nextTab)
+  useEffect(() => {
+    window.history.replaceState(parseNavState(window.history.state), '')
+    const onPopState = (event: PopStateEvent) => {
+      setNav(parseNavState(event.state))
+      setMenuOpen(false)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+  const navigate = (next: AppNavState) => {
+    if (sameNavState(nav, next)) {
+      setMenuOpen(false)
+      return
+    }
+    window.history.pushState(next, '')
+    setNav(next)
     setMenuOpen(false)
+  }
+  const goBack = () => {
+    if (window.history.state && (parseNavState(window.history.state).selectedId || parseNavState(window.history.state).selectedPaymentId)) {
+      window.history.back()
+      return
+    }
+    navigate({ ...DEFAULT_NAV_STATE, tab })
+  }
+  const selectTab = (nextTab: Tab) => {
+    navigate({ tab: nextTab, selectedId: null, selectedPaymentId: null })
   }
   const selectSubscription = (id: string) => {
-    setSelectedPaymentId(null)
-    setSelectedId(id)
-    setMenuOpen(false)
+    navigate({ tab, selectedId: id, selectedPaymentId: null })
   }
   const selectPaymentEvent = (id: string) => {
-    setSelectedId(null)
-    setSelectedPaymentId(id)
-    setMenuOpen(false)
+    navigate({ tab, selectedId: null, selectedPaymentId: id })
   }
   let detailContent: ReactNode = null
   if (selectedPayment) {
@@ -64,7 +80,7 @@ const Dashboard = () => {
       <PaymentEventDetail
         key={selectedPayment.id}
         payment={selectedPayment}
-        onBack={() => setSelectedPaymentId(null)}
+        onBack={goBack}
         onSelectPayment={selectSubscription}
       />
     )
@@ -72,7 +88,7 @@ const Dashboard = () => {
     detailContent = (
       <SubscriptionDetail
         subscription={selected}
-        onBack={() => setSelectedId(null)}
+        onBack={goBack}
         onSelectPaymentEvent={selectPaymentEvent}
       />
     )

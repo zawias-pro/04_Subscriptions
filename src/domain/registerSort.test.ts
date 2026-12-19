@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sortRegister } from './registerSort.ts'
-import type { CurrencyRate, Subscription } from './types.ts'
+import { parseRegisterSort, sortRegister } from './registerSort.ts'
+import type { CurrencyRate, Payment, Subscription } from './types.ts'
 
 const rates: CurrencyRate[] = [
   { id: 'r1', user: 'u1', code: 'PLN', rate_to_base: 0.25 },
@@ -74,4 +74,34 @@ test('register sorts by effective cycle, status label and type label', () => {
   assert.deepEqual(ids(sortRegister(items, { key: 'status', direction: 'desc' }, 'EUR', rates)), ['b', 'c', 'a'])
   assert.deepEqual(ids(sortRegister(items, { key: 'type', direction: 'asc' }, 'EUR', rates)), ['a', 'b', 'c'])
   assert.deepEqual(ids(sortRegister(items, { key: 'type', direction: 'desc' }, 'EUR', rates)), ['c', 'b', 'a'])
+})
+
+test('register sorts by total paid and remembers a valid stored sort', () => {
+  const items = [subscription('a'), subscription('b'), subscription('c')]
+  const payment = (subscriptionId: string, amount: number, currency = 'EUR'): Payment => ({
+    id: `${subscriptionId}-${amount}`,
+    user: 'u1',
+    subscription: subscriptionId,
+    name: subscriptionId,
+    amount,
+    currency,
+    paid_on: '2026-12-01',
+    scheduled_for: '2026-12-01',
+    notes: '',
+  })
+  const payments = [
+    payment('a', 50),
+    payment('b', 20, 'PLN'),
+    payment('c', 90),
+    payment('c', 10),
+  ]
+
+  assert.deepEqual(ids(sortRegister(items, { key: 'total', direction: 'asc' }, 'EUR', rates, payments)), ['b', 'a', 'c'])
+  assert.deepEqual(ids(sortRegister(items, { key: 'total', direction: 'desc' }, 'EUR', rates, payments)), ['c', 'a', 'b'])
+  assert.deepEqual(parseRegisterSort(JSON.stringify({ key: 'total', direction: 'desc' })), {
+    key: 'total',
+    direction: 'desc',
+  })
+  assert.deepEqual(parseRegisterSort('{"key":"nope","direction":"asc"}'), { key: 'name', direction: 'asc' })
+  assert.deepEqual(parseRegisterSort('not-json'), { key: 'name', direction: 'asc' })
 })

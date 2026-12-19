@@ -1,4 +1,4 @@
-import type { Currency, CurrencyRate, Subscription } from './types.ts'
+import type { Currency, CurrencyRate, Payment, Subscription } from './types.ts'
 import { effectiveCycleDays } from './schedule.ts'
 
 export const roundRate = (value: number): number => Math.round(value * 10000) / 10000
@@ -26,6 +26,22 @@ const normalizedCostInBase = (
   if (converted === null) return null
   const cycleDays = effectiveCycleDays(subscription.cycle_days, subscription.anchor)
   return (converted / cycleDays) * days
+}
+
+export const totalPaidInBase = (
+  payments: Payment[],
+  subscriptionId: string,
+  baseCurrency: Currency,
+  rates: CurrencyRate[],
+): number | null => {
+  let total = 0
+  for (const payment of payments) {
+    if (payment.subscription !== subscriptionId) continue
+    const converted = convertToBase(payment.amount, payment.currency, baseCurrency, rates)
+    if (converted === null) return null
+    total += converted
+  }
+  return total
 }
 
 export const monthlyCostInBase = (subscription: Subscription, baseCurrency: Currency, rates: CurrencyRate[]): number | null =>

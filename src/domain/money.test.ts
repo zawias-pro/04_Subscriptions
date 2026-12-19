@@ -11,9 +11,10 @@ import {
   rateFor,
   rebaseRates,
   roundRate,
+  totalPaidInBase,
   usedCurrenciesWithoutRate,
 } from './money.ts'
-import type { CurrencyRate, Subscription } from './types.ts'
+import type { CurrencyRate, Payment, Subscription } from './types.ts'
 
 const rates: CurrencyRate[] = [
   { id: '1', user: 'u1', code: 'PLN', rate_to_base: 0.25 },
@@ -49,6 +50,28 @@ test('missing rate yields null instead of a fake conversion', () => {
   assert.equal(rateFor('PLN', 'USD', []), null)
   assert.equal(convertToBase(10, 'PLN', 'USD', []), null)
   assert.equal(monthlyCostInBase(subscription({ currency: 'PLN', cycle_days: 30 }), 'USD', []), null)
+})
+
+test('total paid converts all subscription events to base currency and reports missing rates', () => {
+  const payment = (id: string, amount: number, currency: string): Payment => ({
+    id,
+    user: 'u1',
+    subscription: 's1',
+    name: 'Test',
+    amount,
+    currency,
+    paid_on: '2026-12-01',
+    scheduled_for: '2026-12-01',
+    notes: '',
+  })
+  const payments = [
+    payment('p1', 10, 'PLN'),
+    payment('p2', 4, 'EUR'),
+    { ...payment('p3', 99, 'PLN'), subscription: 'other' },
+  ]
+  assert.equal(totalPaidInBase(payments, 's1', 'EUR', rates), 10 * 0.25 + 4)
+  assert.equal(totalPaidInBase([payment('p4', 10, 'USD')], 's1', 'EUR', []), null)
+  assert.equal(totalPaidInBase([], 's1', 'EUR', rates), 0)
 })
 
 test('monthly cost converts amount to base currency and normalises cycle to 30 days', () => {

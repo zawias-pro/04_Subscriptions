@@ -1,11 +1,33 @@
-import type { Currency, CurrencyRate, Subscription } from './types.ts'
+import type { Currency, CurrencyRate, Payment, Subscription } from './types.ts'
 import { STATUS_LABELS, TYPE_LABELS } from './types.ts'
-import { convertToBase } from './money.ts'
+import { convertToBase, totalPaidInBase } from './money.ts'
 import { effectiveCycleDays } from './schedule.ts'
 
-export type RegisterSortKey = 'name' | 'amount' | 'cycle' | 'next_payment' | 'status' | 'type'
+export type RegisterSortKey = 'name' | 'amount' | 'total' | 'cycle' | 'next_payment' | 'status' | 'type'
 export type SortDirection = 'asc' | 'desc'
 export type RegisterSort = { key: RegisterSortKey; direction: SortDirection }
+
+export const REGISTER_SORT_STORAGE_KEY = '04-subscriptions:register-sort'
+export const DEFAULT_REGISTER_SORT: RegisterSort = { key: 'name', direction: 'asc' }
+const REGISTER_SORT_KEYS: RegisterSortKey[] = ['name', 'amount', 'total', 'cycle', 'next_payment', 'status', 'type']
+
+export const parseRegisterSort = (raw: string | null): RegisterSort => {
+  if (!raw) return DEFAULT_REGISTER_SORT
+  try {
+    const value = JSON.parse(raw) as Partial<RegisterSort>
+    if (
+      value &&
+      typeof value.key === 'string' &&
+      REGISTER_SORT_KEYS.includes(value.key as RegisterSortKey) &&
+      (value.direction === 'asc' || value.direction === 'desc')
+    ) {
+      return { key: value.key as RegisterSortKey, direction: value.direction }
+    }
+  } catch {
+    // corrupted storage falls back to the default sort
+  }
+  return DEFAULT_REGISTER_SORT
+}
 
 const collator = new Intl.Collator('pl', { sensitivity: 'base' })
 
@@ -32,6 +54,7 @@ export const sortRegister = (
   sort: RegisterSort,
   baseCurrency: Currency,
   rates: CurrencyRate[],
+  payments: Payment[] = [],
 ): Subscription[] =>
   items.slice().sort((left, right) => {
     let primary = 0
@@ -41,6 +64,13 @@ export const sortRegister = (
       primary = compareOptional(
         convertToBase(left.amount, left.currency, baseCurrency, rates),
         convertToBase(right.amount, right.currency, baseCurrency, rates),
+        sort.direction,
+        (a, b) => a - b,
+      )
+    } else if (sort.key === 'total') {
+      primary = compareOptional(
+        totalPaidInBase(payments, left.id, baseCurrency, rates),
+        totalPaidInBase(payments, right.id, baseCurrency, rates),
         sort.direction,
         (a, b) => a - b,
       )
