@@ -125,7 +125,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
         eventId: item.id,
         dayMismatch: mismatch.day,
         amountMismatch: mismatch.amount,
-        dayMismatchTitle: mismatch.day ? `Inny dzień niż termin: ${formatDate(item.scheduled_for)}` : undefined,
+        dayMismatchTitle: mismatch.day ? `Płatność po terminie: ${formatDate(item.scheduled_for)}` : undefined,
         amountMismatchTitle: mismatch.amount
           ? `Kwota inna niż prognoza: ${formatMoney(subscription.amount, subscription.currency)}`
           : undefined,
@@ -373,7 +373,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                         {row.dayMismatch ? (
                           <span
                             role="img"
-                            aria-label="Inny dzień niż termin"
+                            aria-label="Płatność po terminie"
                             title={row.dayMismatchTitle}
                             className="text-xs leading-none"
                           >

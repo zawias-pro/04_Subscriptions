@@ -334,7 +334,7 @@ export const paymentForecastMismatch = (
   subscription: Subscription | undefined,
 ): PaymentForecastMismatch => {
   if (!subscription) return { day: false, amount: false }
-  const day = payment.paid_on !== payment.scheduled_for
+  const day = payment.paid_on > payment.scheduled_for
   const amount =
     payment.currency !== subscription.currency ||
     (!subscription.estimated && Math.abs(payment.amount - subscription.amount) > 0.005)

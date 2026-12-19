@@ -260,6 +260,10 @@ test('payment forecast mismatch flags different day and amount', () => {
   }
   assert.deepEqual(paymentForecastMismatch(payment, subscription), { day: false, amount: false })
   assert.deepEqual(paymentForecastMismatch({ ...payment, paid_on: '2027-01-04' }, subscription), {
+    day: false,
+    amount: false,
+  })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, paid_on: '2027-01-06' }, subscription), {
     day: true,
     amount: false,
   })

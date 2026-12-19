@@ -100,8 +100,8 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                         {mismatch.day ? (
                           <span
                             role="img"
-                            aria-label="Inny dzień niż termin"
-                            title={`Inny dzień niż termin: ${formatDate(item.scheduled_for)}`}
+                            aria-label="Płatność po terminie"
+                            title={`Płatność po terminie: ${formatDate(item.scheduled_for)}`}
                             className="text-xs leading-none"
                           >
                             ❗
