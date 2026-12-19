@@ -281,10 +281,49 @@ test('payment forecast mismatch flags different day and amount', () => {
     { day: false, amount: false, forecast: { ...forecast, estimated: true } },
   )
   assert.deepEqual(
+    paymentForecastMismatch({ ...payment, amount: 55.01 }, { ...subscription, estimated: true }),
+    { day: false, amount: true, forecast: { ...forecast, estimated: true } },
+  )
+  assert.deepEqual(
     paymentForecastMismatch({ ...payment, currency: 'EUR' }, { ...subscription, estimated: true }),
     { day: false, amount: true, forecast: { ...forecast, estimated: true } },
   )
   assert.deepEqual(paymentForecastMismatch(payment, undefined), { day: false, amount: false, forecast: null })
+})
+
+test('estimated subscriptions flag amount differences above 10 percent', () => {
+  const subscription = {
+    id: 's1',
+    user: 'u1',
+    name: 'Test',
+    amount: 100,
+    currency: 'PLN',
+    cycle_days: 30,
+    anchor: '',
+    next_payment: '2027-01-05',
+    end_date: '',
+    status: 'active' as const,
+    type: 'subscription' as const,
+    notes: '',
+    lead_days: -1,
+    estimated: true,
+  }
+  const payment = {
+    id: 'p1',
+    user: 'u1',
+    subscription: 's1',
+    name: 'Test',
+    amount: 110,
+    currency: 'PLN',
+    paid_on: '2027-01-05',
+    scheduled_for: '2027-01-05',
+    notes: '',
+  }
+  const forecast = { amount: 100, currency: 'PLN', estimated: true }
+  assert.deepEqual(paymentForecastMismatch(payment, subscription), { day: false, amount: false, forecast })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, amount: 110.01 }, subscription), { day: false, amount: true, forecast })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, amount: 90 }, subscription), { day: false, amount: false, forecast })
+  assert.deepEqual(paymentForecastMismatch({ ...payment, amount: 89.99 }, subscription), { day: false, amount: true, forecast })
 })
 
 test('payment forecast mismatch uses the price effective on the payment date', () => {

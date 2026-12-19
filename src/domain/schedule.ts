@@ -386,9 +386,11 @@ export const paymentForecastMismatch = (
   if (!subscription) return { day: false, amount: false, forecast: null }
   const day = payment.paid_on > payment.scheduled_for
   const forecast = subscriptionForecastAt(subscription, logs, payment.paid_on)
-  const amount =
-    payment.currency !== forecast.currency ||
-    (!forecast.estimated && Math.abs(payment.amount - forecast.amount) > 0.005)
+  const difference = Math.abs(payment.amount - forecast.amount)
+  const amountDiffers = forecast.estimated
+    ? difference > forecast.amount * 0.1
+    : difference > 0.005
+  const amount = payment.currency !== forecast.currency || amountDiffers
   return { day, amount, forecast }
 }
 
