@@ -258,10 +258,10 @@ const createAppStore = (client: PocketBase) => {
     },
 
     loadActionLog: async () => {
-      const page = await client
+      const records = await client
         .collection('action_log')
-        .getList<ActionLogRecord>(1, 200, { sort: '-created' })
-      set({ actionLog: page.items.map(toActionLog) })
+        .getFullList<ActionLogRecord>({ sort: '-created' })
+      set({ actionLog: records.map(toActionLog) })
     },
 
     loadEntityActionLog: async (entity, entityId) => {

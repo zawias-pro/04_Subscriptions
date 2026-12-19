@@ -20,6 +20,7 @@ import {
   todayIsoDate,
 } from '../domain/schedule.ts'
 import { describeActionLog } from '../domain/actionLog.ts'
+import { ActionLogEntryModal } from './ActionLogEntryModal.tsx'
 import { SubscriptionFormModal } from './SubscriptionFormModal.tsx'
 import {
   badgeClass,
@@ -53,6 +54,7 @@ type TimelineRow = {
   details: string
   amount: string
   eventId?: string
+  logEntry?: ActionLogEntry
   highlight?: boolean
 }
 
@@ -74,7 +76,14 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [paymentLogs, setPaymentLogs] = useState<ActionLogEntry[]>([])
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [selectedLog, setSelectedLog] = useState<ActionLogEntry | null>(null)
   const today = todayIsoDate()
+
+  const refreshHistory = async () => {
+    const logs = await loadEntityActionLog('payment', subscription.id)
+    setHistoryError(null)
+    setPaymentLogs(logs)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -121,6 +130,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       title: description.title,
       details: description.details,
       amount: '—',
+      logEntry: entry,
     }
   })
   const forecast =
@@ -169,6 +179,34 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     } finally {
       setBusy(false)
     }
+  }
+
+  const renderTimelineTitle = (row: TimelineRow) => {
+    if (row.eventId) {
+      return (
+        <button
+          type="button"
+          onClick={() => onSelectPaymentEvent(row.eventId!)}
+          title="Pokaż zdarzenie płatności"
+          className="text-left font-medium text-accent hover:underline"
+        >
+          {row.title}
+        </button>
+      )
+    }
+    if (row.logEntry) {
+      return (
+        <button
+          type="button"
+          onClick={() => setSelectedLog(row.logEntry!)}
+          title="Zarządzaj wpisem zmiany"
+          className="text-left font-medium text-accent hover:underline"
+        >
+          {row.title}
+        </button>
+      )
+    }
+    return <span className={`font-medium ${row.highlight ? 'text-accent' : ''}`}>{row.title}</span>
   }
 
   return (
@@ -319,20 +357,7 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
                     >
                       {row.when}
                     </td>
-                    <td className={tdClass}>
-                      {row.eventId ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPaymentEvent(row.eventId!)}
-                          title="Pokaż zdarzenie płatności"
-                          className="text-left font-medium text-accent hover:underline"
-                        >
-                          {row.title}
-                        </button>
-                      ) : (
-                        <span className={`font-medium ${row.highlight ? 'text-accent' : ''}`}>{row.title}</span>
-                      )}
-                    </td>
+                    <td className={tdClass}>{renderTimelineTitle(row)}</td>
                     <td className={`${tdClass} whitespace-normal text-ink-2`}>{row.details}</td>
                     <td className={`${tdClass} text-right tabular-nums ${row.highlight ? 'text-accent' : ''}`}>
                       {row.amount}
@@ -346,6 +371,14 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
       </section>
 
       {editing ? <SubscriptionFormModal subscription={subscription} onClose={() => setEditing(false)} /> : null}
+      {selectedLog ? (
+        <ActionLogEntryModal
+          key={selectedLog.id}
+          entry={selectedLog}
+          onClose={() => setSelectedLog(null)}
+          onChanged={refreshHistory}
+        />
+      ) : null}
     </div>
   )
 }
