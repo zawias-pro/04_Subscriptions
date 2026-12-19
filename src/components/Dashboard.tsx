@@ -3,7 +3,6 @@ import { useAppStore } from '../store/appStore.ts'
 import { DEFAULT_NAV_STATE, parseNavState, sameNavState, type AppNavState, type Tab } from '../domain/navigation.ts'
 import { SummaryCards } from './SummaryCards.tsx'
 import { UpcomingPayments } from './UpcomingPayments.tsx'
-import { PastPayments } from './PastPayments.tsx'
 import { PaymentRegister } from './PaymentRegister.tsx'
 import { Register } from './Register.tsx'
 import { ActionLogPanel } from './ActionLogPanel.tsx'
@@ -15,7 +14,6 @@ import { ThemeToggle } from './ThemeToggle.tsx'
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'upcoming', label: 'Nadchodzące' },
-  { id: 'past', label: 'Ostatnie zdarzenia' },
   { id: 'register', label: 'Płatności' },
   { id: 'payments', label: 'Zdarzenia płatności' },
   { id: 'action_log', label: 'Dziennik akcji' },
@@ -208,9 +206,6 @@ const Dashboard = () => {
                       <SummaryCards />
                       <UpcomingPayments onSelect={selectSubscription} />
                     </div>
-                  ) : null}
-                  {tab === 'past' ? (
-                    <PastPayments onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />
                   ) : null}
                   {tab === 'payments' ? (
                     <PaymentRegister onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />

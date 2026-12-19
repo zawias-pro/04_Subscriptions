@@ -14,6 +14,7 @@ test('navigation state parses valid history entries and rejects broken ones', ()
     selectedPaymentId: 'pay1',
   })
   assert.deepEqual(parseNavState({ tab: 'unknown', selectedId: 42 }), DEFAULT_NAV_STATE)
+  assert.deepEqual(parseNavState({ tab: 'past' }), DEFAULT_NAV_STATE)
   assert.deepEqual(parseNavState(null), DEFAULT_NAV_STATE)
   assert.equal(
     sameNavState(

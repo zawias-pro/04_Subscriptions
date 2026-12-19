@@ -1,4 +1,4 @@
-export const TAB_IDS = ['upcoming', 'past', 'register', 'payments', 'action_log', 'rates', 'api'] as const
+export const TAB_IDS = ['upcoming', 'register', 'payments', 'action_log', 'rates', 'api'] as const
 export type Tab = (typeof TAB_IDS)[number]
 
 export type AppNavState = {
