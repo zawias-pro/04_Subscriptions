@@ -78,15 +78,14 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className={`${tableClass} min-w-[760px] table-fixed`}>
+          <table className={`${tableClass} min-w-[620px] table-fixed`}>
             <thead>
               <tr>
                 <th className={`${thClass} w-24`}>Opłacono</th>
                 <th className={`${thClass} w-24`}>Termin</th>
-                <th className={`${thClass} w-40`}>Nazwa</th>
-                <th className={thClass}>Komentarz</th>
+                <th className={thClass}>Nazwa</th>
                 <th className={`${thClass} w-32 text-right`}>Kwota</th>
-                <th className={`${thClass} w-36 text-right`}>Akcje</th>
+                <th className={`${thClass} w-40 text-right`}>Akcje</th>
               </tr>
             </thead>
             <tbody>
@@ -120,15 +119,15 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                       ) : (
                         <span className="font-medium">{item.name}</span>
                       )}
-                    </td>
-                    <td className={`${tdClass} whitespace-normal break-words text-ink-2`}>
-                      {item.notes || '—'}
+                      {item.notes ? (
+                        <p className="mt-1 whitespace-normal break-words text-xs text-ink-2">{item.notes}</p>
+                      ) : null}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
                       {formatMoney(item.amount, item.currency)}
                     </td>
                     <td className={`${tdClass} text-right`}>
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      <div className="inline-flex flex-nowrap justify-end gap-1.5">
                         <button
                           type="button"
                           className={smallButtonClass}
