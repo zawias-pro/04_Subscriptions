@@ -36,6 +36,7 @@ const Dashboard = () => {
   const [tab, setTab] = useState<Tab>('upcoming')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const selected = selectedId ? subscriptions.find((item) => item.id === selectedId) ?? null : null
   const selectedPayment = selectedPaymentId
     ? payments.find((item) => item.id === selectedPaymentId) ?? null
@@ -45,14 +46,17 @@ const Dashboard = () => {
     setSelectedId(null)
     setSelectedPaymentId(null)
     setTab(nextTab)
+    setMenuOpen(false)
   }
   const selectSubscription = (id: string) => {
     setSelectedPaymentId(null)
     setSelectedId(id)
+    setMenuOpen(false)
   }
   const selectPaymentEvent = (id: string) => {
     setSelectedId(null)
     setSelectedPaymentId(id)
+    setMenuOpen(false)
   }
   let detailContent: ReactNode = null
   if (selectedPayment) {
@@ -89,92 +93,127 @@ const Dashboard = () => {
     )
   }
 
-  return (
-    <div className="min-h-dvh bg-app">
-      <header className="sticky top-0 z-40 border-b border-line bg-surface backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-accent">04_Subscriptions</p>
-            <h1 className="text-lg font-bold text-ink">Płatności i zdarzenia płatności</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ThemeToggle />
-            <span className="hidden text-sm text-ink-2 sm:inline">{authUser?.email}</span>
-            <button
-              type="button"
-              onClick={logout}
-              className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-hover"
-            >
-              Wyloguj
-            </button>
-          </div>
+  const sidebar = (
+    <>
+      <div>
+        <div className="px-2 pb-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent">04_Subscriptions</p>
+          <h1 className="text-base font-bold text-ink">Płatności i zdarzenia</h1>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
-        {error && dataLoaded ? (
-          <div className="flex items-start justify-between gap-3 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">
-            <p>{error}</p>
-            <button type="button" onClick={clearError} className="font-semibold" aria-label="Zamknij komunikat błędu">
-              ×
-            </button>
-          </div>
-        ) : null}
-        {!dataLoaded ? (
-          notLoaded
-        ) : (
-          <>
-            <nav
-              aria-label="Sekcje aplikacji"
-              className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 shadow-sm"
+        <nav aria-label="Sekcje aplikacji" className="flex flex-col gap-1">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={!inDetail && tab === item.id ? 'page' : undefined}
+              onClick={() => selectTab(item.id)}
+              className={
+                !inDetail && tab === item.id
+                  ? 'rounded-lg bg-accent px-3 py-2 text-left text-sm font-semibold text-on-fill shadow-sm'
+                  : 'rounded-lg px-3 py-2 text-left text-sm font-medium text-ink-2 transition hover:bg-hover hover:text-ink'
+              }
             >
-              {TABS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={!inDetail && tab === item.id ? 'page' : undefined}
-                  onClick={() => selectTab(item.id)}
-                  className={
-                    !inDetail && tab === item.id
-                      ? 'shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-on-fill shadow-sm sm:px-4'
-                      : 'shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-ink-2 transition hover:bg-hover hover:text-ink sm:px-4'
-                  }
-                >
-                  {item.label}
-                </button>
-              ))}
-            </nav>
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+      <div className="space-y-2 border-t border-line px-2 pt-3">
+        <p className="truncate text-xs text-ink-2">{authUser?.email}</p>
+        <div className="flex items-center justify-between gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={logout}
+            className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-hover"
+          >
+            Wyloguj
+          </button>
+        </div>
+      </div>
+    </>
+  )
 
-            {inDetail && detailContent ? (
-              detailContent
-            ) : (
-              <>
-                {tab === 'upcoming' ? (
-                  <div className="space-y-4">
-                    <SummaryCards />
-                    <UpcomingPayments onSelect={selectSubscription} />
-                  </div>
-                ) : null}
-                {tab === 'past' ? (
-                  <PastPayments onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />
-                ) : null}
-                {tab === 'payments' ? (
-                  <PaymentRegister onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />
-                ) : null}
-                {tab === 'register' ? <Register onSelect={selectSubscription} /> : null}
-                {tab === 'action_log' ? (
-                  <ActionLogPanel
-                    onSelectPayment={selectSubscription}
-                    onSelectPaymentEvent={selectPaymentEvent}
-                  />
-                ) : null}
-                {tab === 'rates' ? <RatesPanel /> : null}
-                {tab === 'api' ? <ApiTokensPanel /> : null}
-              </>
-            )}
-          </>
-        )}
-      </main>
+  return (
+    <div className="min-h-dvh bg-app lg:flex">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-line lg:bg-surface lg:px-3 lg:py-4">
+        {sidebar}
+      </aside>
+
+      {menuOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button
+            type="button"
+            aria-label="Zamknij menu"
+            className="absolute inset-0 bg-backdrop"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside className="relative flex h-full w-72 max-w-[85vw] flex-col justify-between bg-surface px-3 py-4 shadow-xl">
+            {sidebar}
+          </aside>
+        </div>
+      ) : null}
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-line bg-surface px-4 py-3 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Otwórz menu"
+            className="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-hover"
+          >
+            Menu
+          </button>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-widest text-accent">04_Subscriptions</p>
+            <p className="truncate text-sm font-bold text-ink">Płatności i zdarzenia</p>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+          {error && dataLoaded ? (
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">
+              <p>{error}</p>
+              <button type="button" onClick={clearError} className="font-semibold" aria-label="Zamknij komunikat błędu">
+                ×
+              </button>
+            </div>
+          ) : null}
+          {!dataLoaded ? (
+            notLoaded
+          ) : (
+            <>
+              {inDetail && detailContent ? (
+                detailContent
+              ) : (
+                <>
+                  {tab === 'upcoming' ? (
+                    <div className="space-y-4">
+                      <SummaryCards />
+                      <UpcomingPayments onSelect={selectSubscription} />
+                    </div>
+                  ) : null}
+                  {tab === 'past' ? (
+                    <PastPayments onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />
+                  ) : null}
+                  {tab === 'payments' ? (
+                    <PaymentRegister onSelect={selectSubscription} onSelectPaymentEvent={selectPaymentEvent} />
+                  ) : null}
+                  {tab === 'register' ? <Register onSelect={selectSubscription} /> : null}
+                  {tab === 'action_log' ? (
+                    <ActionLogPanel
+                      onSelectPayment={selectSubscription}
+                      onSelectPaymentEvent={selectPaymentEvent}
+                    />
+                  ) : null}
+                  {tab === 'rates' ? <RatesPanel /> : null}
+                  {tab === 'api' ? <ApiTokensPanel /> : null}
+                </>
+              )}
+            </>
+          )}
+        </main>
+      </div>
     </div>
   )
 }

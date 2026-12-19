@@ -78,15 +78,15 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className={tableClass}>
+          <table className={`${tableClass} min-w-[760px] table-fixed`}>
             <thead>
               <tr>
-                <th className={thClass}>Opłacono</th>
-                <th className={thClass}>Termin</th>
-                <th className={thClass}>Nazwa</th>
+                <th className={`${thClass} w-24`}>Opłacono</th>
+                <th className={`${thClass} w-24`}>Termin</th>
+                <th className={`${thClass} w-40`}>Nazwa</th>
                 <th className={thClass}>Komentarz</th>
-                <th className={`${thClass} text-right`}>Kwota</th>
-                <th className={`${thClass} text-right`}>Akcje</th>
+                <th className={`${thClass} w-32 text-right`}>Kwota</th>
+                <th className={`${thClass} w-36 text-right`}>Akcje</th>
               </tr>
             </thead>
             <tbody>
@@ -121,7 +121,7 @@ const PaymentRegister = ({ onSelect, onSelectPaymentEvent }: PaymentRegisterProp
                         <span className="font-medium">{item.name}</span>
                       )}
                     </td>
-                    <td className={`${tdClass} min-w-48 whitespace-normal break-words text-ink-2`}>
+                    <td className={`${tdClass} whitespace-normal break-words text-ink-2`}>
                       {item.notes || '—'}
                     </td>
                     <td className={`${tdClass} text-right font-medium tabular-nums`}>
