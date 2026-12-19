@@ -115,11 +115,14 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     .filter((item) => item.subscription === subscription.id)
     .map((item) => {
       const mismatch = paymentForecastMismatch(item, subscription)
+      const termOffset = daysUntil(item.paid_on, item.scheduled_for)
+      const termLabel =
+        termOffset === 0 ? 'termin=' : `termin${termOffset > 0 ? '+' : ''}${termOffset}d`
       return {
         key: `event-${item.id}`,
         sortKey: `${item.paid_on}T00:00:00.000Z`,
         when: formatDate(item.paid_on),
-        title: 'Zapłacono',
+        title: `Zapłacono (${termLabel})`,
         details: `Termin: ${formatDate(item.scheduled_for)}${item.name !== subscription.name ? `; nazwa: ${item.name}` : ''}${item.notes ? `; komentarz: ${item.notes}` : ''}`,
         amount: formatMoney(item.amount, item.currency),
         eventId: item.id,
