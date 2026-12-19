@@ -64,6 +64,7 @@ export type ActionLogRecord = RecordModel & {
   action: ActionLogAction
   before_json?: string
   after_json?: string
+  effective_on?: string
   created: string
 }
 
@@ -132,6 +133,7 @@ export const toActionLog = (record: ActionLogRecord): ActionLogEntry => ({
   action: record.action,
   before: parseActionSnapshot(record.before_json),
   after: parseActionSnapshot(record.after_json),
+  effective_on: pbDateToIso(record.effective_on),
   created: record.created,
 })
 

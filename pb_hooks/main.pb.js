@@ -27,6 +27,39 @@ guardOwnerUpdate("subscriptions");
 guardOwnerUpdate("currency_rates");
 guardOwnerUpdate("payments");
 
+onRecordUpdateRequest((e) => {
+  const record = e.record;
+  if (!record) {
+    e.next();
+    return;
+  }
+  if (e.hasSuperuserAuth && e.hasSuperuserAuth()) {
+    e.next();
+    return;
+  }
+  const auth = e.auth;
+  if (!auth) {
+    throw new ForbiddenError("Brak zalogowanego użytkownika.");
+  }
+  const original = record.original();
+  if (original.getString("user") !== auth.id) {
+    throw new ForbiddenError("Nie można zmienić daty cudzego wpisu.");
+  }
+  const body = e.requestInfo().body || {};
+  const keys = Object.keys(body);
+  if (keys.length === 0 || keys.some((key) => key !== "effective_on")) {
+    throw new BadRequestError("W dzienniku akcji można zmienić tylko effective_on.");
+  }
+  const effectiveOn = record.getString("effective_on").slice(0, 10);
+  if (effectiveOn !== "") {
+    const date = new Date(effectiveOn + "T00:00:00.000Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveOn) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== effectiveOn) {
+      throw new BadRequestError("Podaj poprawną datę obowiązywania.");
+    }
+  }
+  e.next();
+}, "action_log");
+
 // PocketBase hook callbacks run without file-level helpers; keep audit snapshots inline.
 onRecordAfterCreateSuccess((e) => {
   const record = e.record;
@@ -293,6 +326,42 @@ onRecordUpdateRequest((e) => {
   throw new BadRequestError(
     "Zmiana wymaga decyzji o zaległych płatnościach: ustaw przyszły termin następnej płatności (past_due=skip w aplikacji i MCP) albo wyślij past_due=generate, aby wygenerować zaległe płatności.",
   );
+}, "subscriptions");
+
+onRecordCreateRequest((e) => {
+  const raw = e.requestInfo().query["effective_on"];
+  const effectiveOn = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+  e.next();
+  if (!effectiveOn) return;
+  const logs = e.app.findRecordsByFilter(
+    "action_log",
+    "entity = {:entity} && entity_id = {:id}",
+    "-created",
+    1,
+    0,
+    { entity: "payment", id: e.record.id },
+  );
+  if (logs.length === 0) return;
+  logs[0].set("effective_on", effectiveOn + " 00:00:00.000Z");
+  e.app.save(logs[0]);
+}, "subscriptions");
+
+onRecordUpdateRequest((e) => {
+  const raw = e.requestInfo().query["effective_on"];
+  const effectiveOn = typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+  e.next();
+  if (!effectiveOn) return;
+  const logs = e.app.findRecordsByFilter(
+    "action_log",
+    "entity = {:entity} && entity_id = {:id}",
+    "-created",
+    1,
+    0,
+    { entity: "payment", id: e.record.id },
+  );
+  if (logs.length === 0) return;
+  logs[0].set("effective_on", effectiveOn + " 00:00:00.000Z");
+  e.app.save(logs[0]);
 }, "subscriptions");
 
 routerAdd(

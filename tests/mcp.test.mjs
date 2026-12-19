@@ -148,6 +148,7 @@ test('remote MCP authenticates with a personal token and exposes account actions
       'mark_paid',
       'revert_action',
       'save_rates',
+      'set_action_log_effective_on',
       'update_payment',
       'update_subscription',
     ])
@@ -208,6 +209,7 @@ test('remote MCP authenticates with a personal token and exposes account actions
       notes: '',
       lead_days: 7,
       estimated: false,
+      effective_on: '2026-10-07',
     })
     assert.equal(changedSub.isError, false, changedSub.text)
     assert.equal(changedSub.data.subscription.amount, 70)
@@ -219,6 +221,13 @@ test('remote MCP authenticates with a personal token and exposes account actions
     assert.equal(changedLogs.data.action_log[0].action, 'update')
     assert.equal(changedLogs.data.action_log[0].before.amount, 50)
     assert.equal(changedLogs.data.action_log[0].after.amount, 70)
+    assert.equal(changedLogs.data.action_log[0].effective_on, '2026-10-07')
+    const datedLog = await callTool('set_action_log_effective_on', {
+      id: changedLogs.data.action_log[0].id,
+      effective_on: '2026-10-01',
+    })
+    assert.equal(datedLog.isError, false, datedLog.text)
+    assert.equal(datedLog.data.action_log.effective_on, '2026-10-01')
     const revertedChange = await callTool('revert_action', { id: changedLogs.data.action_log[0].id })
     assert.equal(revertedChange.isError, false, revertedChange.text)
     const revertedSub = await callTool('get_subscription', { id: createdSub.data.subscription.id })

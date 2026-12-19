@@ -16,6 +16,7 @@ import {
   isDateAlignedWithAnchor,
   isValidIsoDate,
   parseAnchor,
+  todayIsoDate,
   type AnchorSpec,
 } from '../domain/schedule.ts'
 import {
@@ -58,6 +59,9 @@ const subscriptionFormSchema = z
     end_date: z
       .string()
       .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę'),
+    effective_on: z
+      .string()
+      .refine((value) => value === '' || isValidIsoDate(value), 'Podaj poprawną datę obowiązywania'),
     status: z.enum(STATUSES),
     type: z.enum(SUBSCRIPTION_TYPES),
     lead_days: z.string().refine((value) => {
@@ -130,9 +134,11 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   const rates = useAppStore((state) => state.rates)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [pendingPastDue, setPendingPastDue] = useState<{ input: SubscriptionInput; nextPayment: string } | null>(
-    null,
-  )
+  const [pendingPastDue, setPendingPastDue] = useState<{
+    input: SubscriptionInput
+    nextPayment: string
+    effectiveOn: string
+  } | null>(null)
   const currencyOptions = Array.from(
     new Set([
       ...PRESET_CURRENCIES,
@@ -164,6 +170,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           anchorValue: initialAnchorValue,
           next_payment: subscription.next_payment,
           end_date: subscription.end_date,
+          effective_on: todayIsoDate(),
           status: subscription.status,
           type: subscription.type,
           lead_days: subscription.lead_days < 0 ? '' : String(subscription.lead_days),
@@ -179,6 +186,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           anchorValue: initialAnchorValue,
           next_payment: '',
           end_date: '',
+          effective_on: todayIsoDate(),
           status: 'active',
           type: 'subscription',
           lead_days: '',
@@ -212,11 +220,11 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
     return subscription ? 'Zapisz zmiany' : 'Dodaj płatność'
   }
 
-  const finish = async (input: SubscriptionInput, pastDuePolicy?: PastDuePolicy) => {
+  const finish = async (input: SubscriptionInput, pastDuePolicy?: PastDuePolicy, effectiveOn?: string) => {
     setSubmitError(null)
     setSaving(true)
     try {
-      await saveSubscription(input, subscription?.id, pastDuePolicy)
+      await saveSubscription(input, subscription?.id, pastDuePolicy, effectiveOn)
       onClose()
     } catch (error) {
       setSubmitError(errorMessage(error))
@@ -228,7 +236,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
   const onSubmit = handleSubmit(async (values) => {
     setSubmitError(null)
     setPendingPastDue(null)
-    const { anchorKind: kind, anchorValue, ...fields } = values
+    const { anchorKind: kind, anchorValue, effective_on: effectiveOn, ...fields } = values
     const anchor = formatAnchor(toAnchorSpec(kind, anchorValue))
     const leadDays = fields.lead_days.trim()
     const input: SubscriptionInput = {
@@ -240,10 +248,10 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
       notes: fields.notes.trim(),
     }
     if (needsPastDueDecision(subscription, input)) {
-      setPendingPastDue({ input, nextPayment: skipPastDue(input).next_payment })
+      setPendingPastDue({ input, nextPayment: skipPastDue(input).next_payment, effectiveOn })
       return
     }
-    await finish(input)
+    await finish(input, undefined, effectiveOn)
   })
 
   return (
@@ -371,6 +379,17 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
           {errors.end_date ? <p className={fieldErrorClass}>{errors.end_date.message}</p> : null}
         </div>
 
+        <div>
+          <label htmlFor="sub-effective-on" className={labelClass}>
+            Obowiązuje od
+          </label>
+          <input id="sub-effective-on" type="date" className={inputClass} {...register('effective_on')} />
+          <p className="mt-1 text-xs text-ink-2">
+            Data na osi czasu historii zmian. Możesz wpisać datę wcześniejszą, jeśli poprawiasz historię.
+          </p>
+          {errors.effective_on ? <p className={fieldErrorClass}>{errors.effective_on.message}</p> : null}
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="sub-status" className={labelClass}>
@@ -463,7 +482,7 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
               <button
                 type="button"
                 className={secondaryButtonClass}
-                onClick={() => void finish(pendingPastDue.input, 'generate')}
+                onClick={() => void finish(pendingPastDue.input, 'generate', pendingPastDue.effectiveOn)}
                 disabled={saving}
               >
                 Zostaw termin i wygeneruj zaległe
@@ -472,7 +491,11 @@ const SubscriptionFormModal = ({ subscription, onClose }: SubscriptionFormModalP
                 type="button"
                 className={primaryButtonClass}
                 onClick={() =>
-                  void finish({ ...pendingPastDue.input, next_payment: pendingPastDue.nextPayment }, 'skip')
+                  void finish(
+                    { ...pendingPastDue.input, next_payment: pendingPastDue.nextPayment },
+                    'skip',
+                    pendingPastDue.effectiveOn,
+                  )
                 }
                 disabled={saving}
               >

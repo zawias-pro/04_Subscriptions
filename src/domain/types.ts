@@ -90,5 +90,6 @@ export type ActionLogEntry = {
   action: ActionLogAction
   before: ActionLogSnapshot | null
   after: ActionLogSnapshot | null
+  effective_on: string
   created: string
 }

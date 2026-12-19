@@ -25,10 +25,12 @@ const ActionLogPanel = ({ onSelectPayment, onSelectPaymentEvent }: ActionLogPane
   const subscriptions = useAppStore((state) => state.subscriptions)
   const payments = useAppStore((state) => state.payments)
   const loadActionLog = useAppStore((state) => state.loadActionLog)
+  const updateActionLogEffectiveOn = useAppStore((state) => state.updateActionLogEffectiveOn)
   const revertAction = useAppStore((state) => state.revertAction)
   const [filter, setFilter] = useState<'all' | ActionLogEntity>('all')
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [dateBusyId, setDateBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -78,6 +80,20 @@ const ActionLogPanel = ({ onSelectPayment, onSelectPaymentEvent }: ActionLogPane
     }
   }
 
+  const changeEffectiveOn = async (id: string, value: string) => {
+    setError(null)
+    setMessage(null)
+    setDateBusyId(id)
+    try {
+      await updateActionLogEffectiveOn(id, value)
+      setMessage('Zapisano datę obowiązywania.')
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setDateBusyId(null)
+    }
+  }
+
   const renderTitle = (entity: ActionLogEntity, entityId: string, title: string) => {
     if (entity === 'payment' && subscriptions.some((item) => item.id === entityId)) {
       return (
@@ -111,7 +127,8 @@ const ActionLogPanel = ({ onSelectPayment, onSelectPaymentEvent }: ActionLogPane
       <table className={tableClass}>
         <thead>
           <tr>
-            <th className={thClass}>Kiedy</th>
+            <th className={thClass}>Kiedy wpisano</th>
+            <th className={thClass}>Obowiązuje od</th>
             <th className={thClass}>Zdarzenie</th>
             <th className={thClass}>Szczegóły</th>
             <th className={`${thClass} text-right`}>Akcja</th>
@@ -124,6 +141,16 @@ const ActionLogPanel = ({ onSelectPayment, onSelectPaymentEvent }: ActionLogPane
               <tr key={entry.id} className={tableRowClass}>
                 <td className={`${tdClass} whitespace-nowrap tabular-nums text-ink-2`}>
                   {formatDateTime(entry.created)}
+                </td>
+                <td className={`${tdClass} whitespace-nowrap`}>
+                  <input
+                    type="date"
+                    aria-label="Obowiązuje od"
+                    value={entry.effective_on}
+                    disabled={dateBusyId === entry.id}
+                    className={`${inputClass} w-auto py-1 text-xs`}
+                    onChange={(event) => void changeEffectiveOn(entry.id, event.target.value)}
+                  />
                 </td>
                 <td className={tdClass}>
                   {renderTitle(entry.entity, entry.entity_id, description.title)}

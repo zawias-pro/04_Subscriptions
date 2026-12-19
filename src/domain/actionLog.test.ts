@@ -39,6 +39,7 @@ const entry = (
   entity_id: 'pay1',
   before: null,
   after: null,
+  effective_on: '',
   created: '2026-12-18 10:00:00.000Z',
   ...overrides,
 })
@@ -80,6 +81,21 @@ test('action log describes payment creation and changes in readable Polish', () 
   )
   assert.equal(typeChanged.title, 'Zmieniono typ płatności „Netflix”')
   assert.match(typeChanged.details, /Typ: Subskrypcja → Faktura/)
+
+  const priceChanged = describeActionLog(
+    entry({
+      entity: 'payment',
+      action: 'update',
+      before: payment,
+      after: { ...payment, amount: 120, currency: 'USD' },
+    }),
+  )
+  assert.match(priceChanged.title, /Zmiana ceny „Netflix”/)
+  assert.match(
+    priceChanged.details.replace(/\u00a0/g, ' '),
+    /Kwota: 100,00 zł → 120,00 USD/,
+  )
+  assert.match(priceChanged.details, /Waluta: PLN → USD/)
 })
 
 test('action log describes payment events and currency rates', () => {

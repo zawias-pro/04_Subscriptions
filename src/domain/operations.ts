@@ -32,6 +32,8 @@ import {
   toCurrencyRate,
   toPayment,
   toSubscription,
+  toActionLog,
+  type ActionLogRecord,
   type AuthUser,
   type PaymentRecord,
   type RateRecord,
@@ -198,20 +200,27 @@ export const saveSubscriptionOperation = async (
   input: SubscriptionInput,
   id?: string,
   pastDuePolicy?: PastDuePolicy,
+  effectiveOn?: string,
 ): Promise<Subscription> => {
   const previous = id
     ? toSubscription((await client.collection('subscriptions').getOne(id)) as SubscriptionRecord)
     : null
   let normalized = normalizeSubscriptionInput(input)
   const requestOptions: { query?: Record<string, string> } = {}
+  const query: Record<string, string> = {}
   if (needsPastDueDecision(previous, normalized)) {
     if (!pastDuePolicy) throw new Error(pastDueErrorMessage)
     if (pastDuePolicy === 'skip') {
       normalized = skipPastDue(normalized)
     } else {
-      requestOptions.query = { past_due: 'generate' }
+      query.past_due = 'generate'
     }
   }
+  if (effectiveOn !== undefined && effectiveOn !== '') {
+    if (!isValidIsoDate(effectiveOn)) throw new Error(`Niepoprawna data obowiązywania: „${effectiveOn}”.`)
+    query.effective_on = effectiveOn
+  }
+  if (Object.keys(query).length > 0) requestOptions.query = query
   const payload = subscriptionPayload(normalized)
   const record = id
     ? ((await client
@@ -225,6 +234,20 @@ export const saveSubscriptionOperation = async (
 
 export const deleteSubscriptionOperation = async (client: PocketBase, id: string): Promise<void> => {
   await client.collection('subscriptions').delete(id)
+}
+
+export const updateActionLogEffectiveOnOperation = async (
+  client: PocketBase,
+  id: string,
+  effectiveOn: string,
+): Promise<ActionLogEntry> => {
+  if (effectiveOn !== '' && !isValidIsoDate(effectiveOn)) {
+    throw new Error(`Niepoprawna data obowiązywania: „${effectiveOn}”.`)
+  }
+  const record = await client.collection('action_log').update(id, {
+    effective_on: isoDateToPb(effectiveOn),
+  })
+  return toActionLog(record as ActionLogRecord)
 }
 
 export const markPaidOperation = async (

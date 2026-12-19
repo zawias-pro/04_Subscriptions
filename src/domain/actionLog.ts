@@ -159,7 +159,12 @@ export const describeActionLog = (entry: ActionLogEntry): ActionLogDescription =
   const name = snapshotName(entry.entity, after)
   let title = actionTitle(entry.entity, 'update', name)
   const onlyKey = changes.length === 1 ? changes[0].field.key : null
-  if (entry.entity === 'payment' && onlyKey === 'status') {
+  const priceOnly =
+    changes.length > 0 &&
+    changes.every((item) => ['amount', 'currency', 'estimated'].includes(item.field.key))
+  if (entry.entity === 'payment' && priceOnly) {
+    title = `Zmiana ceny „${name}”`
+  } else if (entry.entity === 'payment' && onlyKey === 'status') {
     const beforeStatus = (before as Subscription).status
     const afterStatus = (after as Subscription).status
     if (afterStatus === 'paused') title = `Wstrzymano płatność „${name}”`

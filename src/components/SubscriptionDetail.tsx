@@ -110,10 +110,14 @@ const SubscriptionDetail = ({ subscription, onBack, onSelectPaymentEvent }: Subs
     }))
   const changeRows: TimelineRow[] = paymentLogs.map((entry) => {
     const description = describeActionLog(entry)
+    const effectiveOn = entry.effective_on
+    const createdTime = entry.created.slice(11)
     return {
       key: `log-${entry.id}`,
-      sortKey: entry.created.replace(' ', 'T'),
-      when: formatDateTime(entry.created),
+      sortKey: effectiveOn
+        ? `${effectiveOn}T${createdTime || '00:00:00.000Z'}`
+        : entry.created.replace(' ', 'T'),
+      when: effectiveOn ? formatDate(effectiveOn) : formatDateTime(entry.created),
       title: description.title,
       details: description.details,
       amount: '—',

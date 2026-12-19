@@ -20,6 +20,7 @@ import {
   revertActionOperation,
   saveSettingsOperation,
   saveSubscriptionOperation,
+  updateActionLogEffectiveOnOperation,
   updatePaymentOperation,
   type PastDuePolicy,
   type PaidResult,
@@ -58,7 +59,12 @@ type AppState = {
   clearError: () => void
   reportError: (message: string) => void
   saveSettings: (baseCurrency: Currency, rates: Array<{ code: Currency; rate_to_base: number }>) => Promise<void>
-  saveSubscription: (input: SubscriptionInput, id?: string, pastDuePolicy?: PastDuePolicy) => Promise<void>
+  saveSubscription: (
+    input: SubscriptionInput,
+    id?: string,
+    pastDuePolicy?: PastDuePolicy,
+    effectiveOn?: string,
+  ) => Promise<void>
   deleteSubscription: (id: string) => Promise<void>
   markPaid: (id: string) => Promise<PaidResult>
   addPayment: (input: PaymentInput) => Promise<void>
@@ -69,6 +75,7 @@ type AppState = {
   deleteApiToken: (id: string) => Promise<void>
   loadActionLog: () => Promise<void>
   loadEntityActionLog: (entity: ActionLogEntity, entityId: string) => Promise<ActionLogEntry[]>
+  updateActionLogEffectiveOn: (id: string, effectiveOn: string) => Promise<void>
   revertAction: (id: string) => Promise<void>
 }
 
@@ -187,10 +194,10 @@ const createAppStore = (client: PocketBase) => {
       })
     },
 
-    saveSubscription: async (input, id, pastDuePolicy) => {
+    saveSubscription: async (input, id, pastDuePolicy, effectiveOn) => {
       const user = get().authUser
       if (!user) throw new Error('Brak zalogowanego użytkownika.')
-      await saveSubscriptionOperation(client, user, input, id, pastDuePolicy)
+      await saveSubscriptionOperation(client, user, input, id, pastDuePolicy, effectiveOn)
       await get().loadData()
     },
 
@@ -262,6 +269,11 @@ const createAppStore = (client: PocketBase) => {
         .collection('action_log')
         .getFullList<ActionLogRecord>({ filter, sort: '-created' })
       return records.map(toActionLog)
+    },
+
+    updateActionLogEffectiveOn: async (id, effectiveOn) => {
+      await updateActionLogEffectiveOnOperation(client, id, effectiveOn)
+      await get().loadActionLog()
     },
 
     revertAction: async (id) => {

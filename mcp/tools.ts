@@ -20,6 +20,7 @@ import {
   revertActionOperation,
   saveSettingsOperation,
   saveSubscriptionOperation,
+  updateActionLogEffectiveOnOperation,
   updatePaymentOperation,
   type PastDuePolicy,
 } from '../src/domain/operations.ts'
@@ -111,6 +112,10 @@ type SubscriptionToolInput = SubscriptionInput
 
 const pastDueShape = {
   past_due: z.enum(['generate', 'skip']).optional(),
+}
+
+const effectiveOnShape = {
+  effective_on: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/).optional(),
 }
 
 type PaymentToolInput = {
@@ -238,20 +243,34 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
   tool(server, 'create_subscription', {
     title: 'Create subscription',
     description: 'Create a subscription, invoice or annual fee. Anchors are validated and cycle_days is normalized to the effective anchor cycle. lead_days -1 selects the default from the cycle (2/7/14/30 days). end_date is optional; a payment on end_date is still due and later occurrences are not scheduled. An active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments.',
-    inputSchema: { ...subscriptionCreateShape, ...pastDueShape },
-  }, async (args: SubscriptionToolInput & { past_due?: PastDuePolicy }) => {
-    const { past_due: pastDue, ...input } = args
-    const subscription = await saveSubscriptionOperation(context.client, context.user, input, undefined, pastDue)
+    inputSchema: { ...subscriptionCreateShape, ...pastDueShape, ...effectiveOnShape },
+  }, async (args: SubscriptionToolInput & { past_due?: PastDuePolicy; effective_on?: string }) => {
+    const { past_due: pastDue, effective_on: effectiveOn, ...input } = args
+    const subscription = await saveSubscriptionOperation(
+      context.client,
+      context.user,
+      input,
+      undefined,
+      pastDue,
+      effectiveOn,
+    )
     return { subscription }
   })
 
   tool(server, 'update_subscription', {
     title: 'Update subscription',
     description: 'Replace all editable fields of an existing subscription. Changing type to an active automatic subscription with a past next_payment requires past_due: "skip" to move the term to the next future occurrence or "generate" to backfill due payments. lead_days -1 selects the default from the cycle (2/7/14/30 days). end_date is optional; a payment on end_date is still due and later occurrences are not scheduled.',
-    inputSchema: { id: z.string().min(1), ...subscriptionRequiredShape, ...pastDueShape },
-  }, async (args: SubscriptionToolInput & { id: string; past_due?: PastDuePolicy }) => {
-    const { id, past_due: pastDue, ...input } = args
-    const subscription = await saveSubscriptionOperation(context.client, context.user, input, id, pastDue)
+    inputSchema: { id: z.string().min(1), ...subscriptionRequiredShape, ...pastDueShape, ...effectiveOnShape },
+  }, async (args: SubscriptionToolInput & { id: string; past_due?: PastDuePolicy; effective_on?: string }) => {
+    const { id, past_due: pastDue, effective_on: effectiveOn, ...input } = args
+    const subscription = await saveSubscriptionOperation(
+      context.client,
+      context.user,
+      input,
+      id,
+      pastDue,
+      effectiveOn,
+    )
     return { subscription }
   })
 
@@ -348,6 +367,22 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       ...(filter ? { filter } : {}),
     })
     return { action_log: page.items.map(toActionLog) }
+  })
+
+  tool(server, 'set_action_log_effective_on', {
+    title: 'Set action log effective date',
+    description: 'Set or clear the effective date (YYYY-MM-DD) shown on the subscription payment timeline for one action log entry.',
+    inputSchema: {
+      id: z.string().min(1),
+      effective_on: z.string().regex(/^$|^\d{4}-\d{2}-\d{2}$/),
+    },
+  }, async (args: { id: string; effective_on: string }) => {
+    const action_log = await updateActionLogEffectiveOnOperation(
+      context.client,
+      args.id,
+      args.effective_on,
+    )
+    return { action_log }
   })
 
   tool(server, 'revert_action', {

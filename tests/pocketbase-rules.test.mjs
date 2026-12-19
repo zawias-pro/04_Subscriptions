@@ -542,6 +542,32 @@ test('PocketBase rules, schema validation and hooks enforce ownership and rate u
     const logsB = await api('/api/collections/action_log/records?perPage=50', {}, tokenB)
     assert.equal(logsB.status, 200)
     assert.ok(logsB.body.items.every((item) => item.user === userB.id))
+    const subLogs = await api(
+      `/api/collections/action_log/records?perPage=50&sort=-created&filter=${encodeURIComponent(`entity = "payment" && entity_id = "${subA.body.id}"`)}`,
+      {},
+      tokenA,
+    )
+    assert.equal(subLogs.status, 200, JSON.stringify(subLogs.body))
+    const subLogId = subLogs.body.items[0].id
+    const datedLog = await api(
+      `/api/collections/action_log/records/${subLogId}`,
+      { method: 'PATCH', body: JSON.stringify({ effective_on: '2026-10-07 00:00:00.000Z' }) },
+      tokenA,
+    )
+    assert.equal(datedLog.status, 200, JSON.stringify(datedLog.body))
+    assert.equal(datedLog.body.effective_on.slice(0, 10), '2026-10-07')
+    const rejectedLogEdit = await api(
+      `/api/collections/action_log/records/${subLogId}`,
+      { method: 'PATCH', body: JSON.stringify({ after_json: '' }) },
+      tokenA,
+    )
+    assert.ok(rejectedLogEdit.status === 400 || rejectedLogEdit.status === 403)
+    const otherUserLogEdit = await api(
+      `/api/collections/action_log/records/${subLogId}`,
+      { method: 'PATCH', body: JSON.stringify({ effective_on: '2026-10-07 00:00:00.000Z' }) },
+      tokenB,
+    )
+    assert.ok(otherUserLogEdit.status === 403 || otherUserLogEdit.status === 404)
     const payLogsB = await api(
       `/api/collections/action_log/records?perPage=50&filter=${encodeURIComponent(`entity_id = "${pay1.body.id}"`)}`,
       {},
